@@ -1,9 +1,3 @@
----
-
-### Comandos para inicializar y subir por primera vez
-Una vez creados `.gitignore` y `README.md`, y guardadas tus imágenes en `assets/images/`:
-
-```bash
 git init
 git status   # Comprueba aquí que NO aparecen config.php, config/ai_catalog.json ni *.bak
 git add .
