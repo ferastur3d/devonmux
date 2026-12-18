@@ -1,0 +1,20 @@
+# Configuración y secretos generados en el servidor
+/config.php
+/config/ai_catalog.json
+.env
+.env.*
+
+# Copias de seguridad y archivos temporales
+/_backups/*.bak
+/_backups/*.zip
+*.log
+*.tmp
+total_*.txt
+
+# Dependencias y archivos de sistema/IDE
+/vendor/
+/node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
