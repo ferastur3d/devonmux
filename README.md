@@ -2,7 +2,7 @@
   <img src="assets/images/logo.png" alt="DevonMux Logo" width="96" />
 </p>
 
-<h1 align="center">DevonMux</h1>
+<h1 align="center">DevonMux v2.0.1</h1>
 
 <p align="center">
   <strong>Centro de control web, explorador de proyectos, auditoría de sintaxis/seguridad e IDE con cascada Multi-IA (Local &amp; Cloud).</strong>
@@ -19,7 +19,7 @@
 ---
 
 <p align="center">
-  <img src="assets/images/hero-devonmux.png" alt="DevonMux Control Center & Web IDE" width="920" />
+  <img src="assets/images/hero-devonmux.webp" alt="DevonMux Control Center & Web IDE" width="920" />
 </p>
 
 ## Qué es DevonMux
