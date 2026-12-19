@@ -13,7 +13,7 @@
 ![MySQL](https://img.shields.io/badge/MySQL-8.0%2B%20%7C%20MariaDB-4479A1)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 
-[📖 Manual web](docs/index.html) · [🧭 Manual completo](docs/manual.html) · [🎬 Presentación](presentacion.html) · [🛠 Instalación](docs/INSTALLATION.md) · [🔐 Seguridad](SECURITY.md)
+[📖 Manual web](docs/index.html) · [🧭 Manual completo](docs/manual.html) · [🎬 Presentación](https://ferastur3d.github.io/devonmux/presentacion.html) · [🛠 Instalación](docs/INSTALLATION.md) · [🔐 Seguridad](SECURITY.md)
 
 <img src="assets/images/hero-devonmux.webp" alt="Panel de DevOnMux" width="860">
 
