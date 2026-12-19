@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevonMux — Centro de Control, Auditoría de Código, IDE Web e IA</title>
+    <meta name="description" content="Administra tus proyectos web, detecta errores de sintaxis PHP/JS y vulnerabilidades, edita con backups automáticos y conecta tus modelos IA locales o cloud desde cualquier dispositivo.">
+    <link rel="icon" href="assets/images/logo.png" type="image/png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg: #080d1a;
+            --bg-soft: #0c1324;
+            --surface: #10182b;
+            --surface-2: #16223d;
+            --border: #233357;
+            --text: #f1f5f9;
+            --dim: #94a3b8;
+            --primary: #38bdf8;
+            --indigo: #6366f1;
+            --emerald: #10b981;
+            --amber: #f59e0b;
+            --rose: #ef4444;
+            --grad: linear-gradient(135deg, #38bdf8 0%, #3b82f6 50%, #6366f1 100%);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        html { scroll-behavior: smooth; }
+        body { background: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+        a { color: inherit; text-decoration: none; }
+        code { background: rgba(56,189,248,0.12); color: #7dd3fc; padding: 2px 6px; border-radius: 5px; font-family: Consolas, monospace; font-size: 0.88em; }
+
+        .bg-grid {
+            position: fixed; inset: 0; pointer-events: none; z-index: -2;
+            background-image:
+                linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+            background-size: 48px 48px;
+        }
+        .bg-glow {
+            position: fixed; inset: 0; pointer-events: none; z-index: -1;
+            background:
+                radial-gradient(750px circle at 12% 8%, rgba(56,189,248,0.14), transparent 60%),
+                radial-gradient(650px circle at 88% 18%, rgba(99,102,241,0.14), transparent 60%),
+                radial-gradient(700px circle at 50% 85%, rgba(16,185,129,0.08), transparent 60%);
+        }
+
+        .container { max-width: 1220px; margin: 0 auto; padding: 0 22px; }
+
+        header {
+            position: sticky; top: 0; z-index: 100;
+            background: rgba(8, 13, 26, 0.82); backdrop-filter: blur(14px);
+            border-bottom: 1px solid rgba(35, 51, 87, 0.85);
+        }
+        .nav { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: 16px; }
+        .brand { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 1.28rem; letter-spacing: -0.02em; }
+        .brand img { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; border: 1px solid var(--border); background: var(--surface); padding: 3px; }
+        .nav-links { display: flex; gap: 22px; color: var(--dim); font-weight: 600; font-size: 0.92rem; }
+        .nav-links a { transition: color .15s; }
+        .nav-links a:hover { color: var(--primary); }
+        .nav-actions { display: flex; align-items: center; gap: 10px; }
+        .menu-toggle { display: none; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); width: 40px; height: 40px; border-radius: 10px; cursor: pointer; font-size: 1.1rem; }
+
+        .lang-switch {
+            display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+            border-radius: 10px; padding: 3px; gap: 2px;
+        }
+        .lang-btn {
+            border: none; background: transparent; color: var(--dim); font-weight: 800;
+            font-size: 0.78rem; padding: 5px 10px; border-radius: 7px; cursor: pointer; transition: all .15s;
+        }
+        .lang-btn:hover { color: var(--text); }
+        .lang-btn.active { background: var(--primary); color: #080d1a; }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 11px 20px; border-radius: 11px; font-weight: 700; font-size: 0.92rem;
+            cursor: pointer; border: 1px solid var(--border); background: var(--surface-2);
+            color: var(--text); transition: transform .15s ease, filter .15s ease, border-color .15s ease;
+        }
+        .btn:hover { transform: translateY(-2px); border-color: var(--primary); }
+        .btn-primary { background: var(--grad); border: none; color: #fff; box-shadow: 0 10px 28px rgba(56,189,248,0.28); }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-sm { padding: 8px 14px; font-size: 0.84rem; border-radius: 9px; }
+
+        .mobile-drawer {
+            display: none; flex-direction: column; gap: 10px; padding: 14px 22px 18px;
+            border-top: 1px solid var(--border); background: rgba(16,24,43,0.96);
+        }
+        .mobile-drawer.open { display: flex; }
+        .mobile-drawer a { padding: 8px 0; color: var(--dim); font-weight: 600; }
+        .mobile-drawer a:hover { color: var(--primary); }
+
+        .hero { padding: 76px 0 64px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; align-items: center; }
+        .pill {
+            display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+            background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35);
+            color: var(--primary); font-size: 0.8rem; font-weight: 700; margin-bottom: 18px;
+        }
+        .pill.emerald { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); color: #34d399; }
+        .pill.indigo { background: rgba(99,102,241,0.14); border-color: rgba(99,102,241,0.4); color: #a5b4fc; }
+        h1 { font-size: clamp(2.15rem, 4.2vw, 3.4rem); line-height: 1.09; font-weight: 900; letter-spacing: -0.03em; margin-bottom: 18px; }
+        .grad-text { background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .hero p { color: var(--dim); font-size: 1.06rem; margin-bottom: 26px; max-width: 560px; }
+        .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
+        .hero-tags { display: flex; flex-wrap: wrap; gap: 14px 20px; font-size: 0.85rem; color: var(--dim); }
+        .hero-tags span i { color: var(--emerald); margin-right: 6px; }
+
+        .media-frame {
+            background: linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.01));
+            border: 1px solid var(--border); border-radius: 20px; padding: 10px;
+            box-shadow: 0 28px 68px rgba(0,0,0,0.52); position: relative; overflow: hidden;
+        }
+        .media-frame::after {
+            content: ""; position: absolute; inset: 0; pointer-events: none;
+            border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+        }
+        .media-frame img { width: 100%; display: block; border-radius: 13px; object-fit: cover; aspect-ratio: 16/10; }
+        .img-fallback {
+            display: none; aspect-ratio: 16/10; border-radius: 13px;
+            background: linear-gradient(145deg, #0b1222, #16223d);
+            border: 1px dashed rgba(56,189,248,0.4); align-items: center; justify-content: center;
+            flex-direction: column; gap: 10px; color: var(--dim); padding: 24px; text-align: center;
+        }
+        .img-fallback i { font-size: 2.4rem; color: var(--primary); }
+
+        .stats-bar {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+            padding: 20px; background: rgba(16,24,43,0.75); border: 1px solid var(--border);
+            border-radius: 18px; margin-bottom: 30px; backdrop-filter: blur(8px);
+        }
+        .stat-item { text-align: center; padding: 6px; }
+        .stat-item strong { display: block; font-size: 1.5rem; font-weight: 900; color: var(--primary); }
+        .stat-item span { font-size: 0.82rem; color: var(--dim); }
+
+        section { padding: 72px 0; }
+        .sec-head { text-align: center; max-width: 740px; margin: 0 auto 44px; }
+        .sec-head h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); font-weight: 900; margin-bottom: 12px; letter-spacing: -0.02em; }
+        .sec-head p { color: var(--dim); font-size: 1rem; }
+
+        .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+            padding: 26px; transition: border-color .2s, transform .2s, box-shadow .2s;
+            position: relative; overflow: hidden;
+        }
+        .card:hover { border-color: var(--primary); transform: translateY(-4px); box-shadow: 0 16px 36px rgba(0,0,0,0.32); }
+        .icon-box {
+            width: 48px; height: 48px; border-radius: 13px; display: flex; align-items: center;
+            justify-content: center; font-size: 1.25rem; color: #fff; margin-bottom: 16px;
+        }
+        .card h3 { font-size: 1.12rem; margin-bottom: 8px; font-weight: 800; }
+        .card p { color: var(--dim); font-size: 0.92rem; }
+        .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+        .mini-tag { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: #cbd5e1; }
+
+        .split { display: grid; grid-template-columns: 1fr 1.05fr; gap: 44px; align-items: center; }
+        .steps { display: flex; flex-direction: column; gap: 14px; }
+        .step {
+            display: flex; gap: 15px; align-items: flex-start;
+            background: var(--surface); border: 1px solid var(--border); border-radius: 15px; padding: 17px 19px;
+            transition: border-color .2s;
+        }
+        .step:hover { border-color: var(--primary); }
+        .step-num {
+            min-width: 36px; height: 36px; border-radius: 10px; background: var(--grad); color: #fff;
+            display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem;
+        }
+        .step h4 { font-size: 1rem; margin-bottom: 4px; font-weight: 700; }
+        .step p { color: var(--dim); font-size: 0.9rem; }
+
+        .showcase-tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+        .tab-pill {
+            padding: 10px 18px; border-radius: 11px; border: 1px solid var(--border);
+            background: var(--surface); color: var(--dim); font-weight: 700; font-size: 0.88rem; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 8px; transition: all .15s;
+        }
+        .tab-pill:hover { color: var(--text); border-color: var(--primary); }
+        .tab-pill.active { background: var(--grad); color: #fff; border-color: transparent; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; animation: fadeIn .25s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        .devices-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 30px; }
+        .dev-pill {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+            padding: 17px; display: flex; align-items: center; gap: 14px;
+        }
+        .dev-pill i { font-size: 1.65rem; color: var(--primary); }
+        .dev-pill strong { display: block; font-size: 0.96rem; }
+        .dev-pill small { color: var(--dim); font-size: 0.81rem; }
+
+        .win-box {
+            background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(99,102,241,0.10));
+            border: 1px solid rgba(56,189,248,0.35); border-radius: 20px; padding: 34px;
+            display: grid; grid-template-columns: 1.15fr 1fr; gap: 30px; align-items: center;
+        }
+        .code-box {
+            background: #060a14; border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+            font-family: Consolas, monospace; font-size: 0.84rem; color: #cbd5e1; overflow-x: auto; line-height: 1.65;
+        }
+        .code-box .ok { color: #34d399; }
+        .code-box .hl { color: #38bdf8; font-weight: 700; }
+
+        .cta {
+            background: linear-gradient(135deg, #0f172a 0%, #0c4a6e 100%);
+            border: 1px solid rgba(56,189,248,0.35); border-radius: 22px; padding: 54px 30px; text-align: center;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+        }
+        .cta h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); margin-bottom: 12px; font-weight: 900; }
+        .cta p { color: #cbd5e1; max-width: 640px; margin: 0 auto 26px; font-size: 1.02rem; }
+
+        footer { border-top: 1px solid var(--border); padding: 28px 0; text-align: center; color: var(--dim); font-size: 0.86rem; }
+
+        @media (max-width: 960px) {
+            .hero, .split, .win-box { grid-template-columns: 1fr; }
+            .bento { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+            .stats-bar { grid-template-columns: repeat(2, 1fr); }
+            .nav-links { display: none; }
+            .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
+<header>
+    <div class="container nav">
+        <a href="#" class="brand">
+            <img src="assets/images/logo.png" alt="DevonMux Logo" onerror="this.style.display='none'">
+            <span>Devon<span style="color:var(--primary)">Mux</span></span>
+        </a>
+        <nav class="nav-links">
+            <a href="#funciones" data-i18n="nav.features">Funciones</a>
+            <a href="#seguridad" data-i18n="nav.security">Auditoría &amp; IDE</a>
+            <a href="#ia" data-i18n="nav.ai">Cascada IA</a>
+            <a href="#muse" data-i18n="nav.muse">Muse &amp; Dispositivos</a>
+            <a href="#windows" data-i18n="nav.windows">Windows</a>
+        </nav>
+        <div class="nav-actions">
+            <div class="lang-switch" role="group" aria-label="Language">
+                <button type="button" class="lang-btn active" data-lang="es" onclick="setLang('es')">ES</button>
+                <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+            </div>
+            <a href="index.php" class="btn btn-primary btn-sm js-panel-link">
+                <i class="fa-solid fa-right-to-bracket"></i> <span data-i18n="nav.open_panel">Abrir Panel</span>
+            </a>
+            <button type="button" class="menu-toggle" onclick="document.getElementById('mob-nav').classList.toggle('open')" aria-label="Menú">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+        </div>
+    </div>
+    <div id="mob-nav" class="mobile-drawer">
+        <a href="#funciones" data-i18n="nav.features" onclick="this.parentElement.classList.remove('open')">Funciones</a>
+        <a href="#seguridad" data-i18n="nav.security" onclick="this.parentElement.classList.remove('open')">Auditoría &amp; IDE</a>
+        <a href="#ia" data-i18n="nav.ai" onclick="this.parentElement.classList.remove('open')">Cascada IA</a>
+        <a href="#muse" data-i18n="nav.muse" onclick="this.parentElement.classList.remove('open')">Muse &amp; Dispositivos</a>
+        <a href="#windows" data-i18n="nav.windows" onclick="this.parentElement.classList.remove('open')">Windows</a>
+    </div>
+</header>
+
+<main class="container">
+
+    <!-- HERO -->
+    <section class="hero">
+        <div>
+            <div class="pill"><i class="fa-solid fa-bolt"></i> <span data-i18n="hero.pill">Explorador · Auditoría OWASP · IDE Web · Multi-IA</span></div>
+            <h1 data-i18n-html="hero.title">Controla tu código y <span class="grad-text">programa con IA y Muse</span> desde cualquier pantalla</h1>
+            <p data-i18n-html="hero.desc">
+                <strong>DevonMux</strong> unifica la exploración de carpetas de tu servidor o PC Windows, la detección
+                automática de errores PHP/JS y vulnerabilidades, y un IDE web seguro con buscador, reemplazo,
+                backups automáticos y cascada de IA local o en la nube.
+            </p>
+            <div class="hero-actions">
+                <a href="index.php" class="btn btn-primary js-panel-link"><i class="fa-solid fa-rocket"></i> <span data-i18n="hero.cta_primary">Entrar a DevonMux</span></a>
+                <a href="#ia" class="btn"><i class="fa-solid fa-microchip"></i> <span data-i18n="hero.cta_sec">Ver Cascada IA Local</span></a>
+            </div>
+            <div class="hero-tags">
+                <span><i class="fa-solid fa-circle-check"></i> <span data-i18n-html="hero.tag1">Backups <code>.bak</code> en cada guardado</span></span>
+                <span><i class="fa-solid fa-circle-check"></i> <span data-i18n="hero.tag2">Solo Lectura (RO) o Escritura (RW)</span></span>
+                <span><i class="fa-solid fa-circle-check"></i> <span data-i18n="hero.tag3">Cifrado AES-256-GCM de claves</span></span>
+            </div>
+        </div>
+
+        <div class="media-frame">
+            <img src="assets/images/hero-devonmux.png" alt="DevonMux Dashboard & Web IDE"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+            <div class="img-fallback">
+                <i class="fa-solid fa-laptop-code"></i>
+                <strong data-i18n-html="fb.hero_title">Coloca aquí <code>assets/images/hero-devonmux.png</code></strong>
+                <small data-i18n="fb.hero_desc">Captura o render principal del panel de control, árbol de archivos e IDE.</small>
+            </div>
+        </div>
+    </section>
+
+    <!-- STATS -->
+    <div class="stats-bar">
+        <div class="stat-item"><strong>AES-256-GCM</strong><span data-i18n="stats.enc">Claves API cifradas en servidor</span></div>
+        <div class="stat-item"><strong data-i18n="stats.zero_val">0 Tokens</strong><span data-i18n="stats.zero">Compatible con Ollama &amp; LM Studio</span></div>
+        <div class="stat-item"><strong>100% Web</strong><span data-i18n="stats.web">Sin instalar IDE en cada equipo</span></div>
+        <div class="stat-item"><strong data-i18n="stats.click_val">1 Clic</strong><span data-i18n-html="stats.click">Restauración desde <code>_backups/</code></span></div>
+    </div>
+
+    <!-- FUNCIONES -->
+    <section id="funciones">
+        <div class="sec-head">
+            <h2 data-i18n="feat.title">Todo lo que necesitas para gobernar tus proyectos</h2>
+            <p data-i18n="feat.sub">
+                Diseñado para desarrolladores independientes, equipos técnicos y administradores que mantienen múltiples aplicaciones web en local o en producción.
+            </p>
+        </div>
+
+        <div class="bento">
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#38bdf8,#2563eb);"><i class="fa-solid fa-folder-tree"></i></div>
+                <h3 data-i18n="feat.c1_t">Explorador de Servidor y Buscador</h3>
+                <p data-i18n="feat.c1_d">Registra carpetas exactas de tu servidor o disco Windows, busca palabras dentro de todo el proyecto o abre cualquier archivo de texto con buscador y resaltado de líneas.</p>
+                <div class="card-tags"><span class="mini-tag" data-i18n="feat.c1_t1">Solo Lectura (RO)</span><span class="mini-tag" data-i18n="feat.c1_t2">Grep interno</span></div>
+            </div>
+
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#ef4444,#b91c1c);"><i class="fa-solid fa-shield-halved"></i></div>
+                <h3 data-i18n="feat.c2_t">Auditoría de Sintaxis y OWASP</h3>
+                <p data-i18n-html="feat.c2_d">Verifica errores fatales PHP con <code>TOKEN_PARSE</code>, detecta SQLi, XSS, CSRF, LFI, archivos <code>.env</code>/<code>.sql</code> expuestos y los agrupa por criticidad y urgencia.</p>
+                <div class="card-tags"><span class="mini-tag" data-i18n="feat.c2_t1">Inmediata / Alta</span><span class="mini-tag" data-i18n="feat.c2_t2">Sin coste API</span></div>
+            </div>
+
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#10b981,#059669);"><i class="fa-solid fa-code"></i></div>
+                <h3 data-i18n="feat.c3_t">IDE Web Completo con Backups</h3>
+                <p data-i18n-html="feat.c3_d">Crea archivos y carpetas según tus permisos, busca y reemplaza con Regex (<code>Ctrl+F</code> / <code>Ctrl+H</code>), salta a cualquier línea (<code>Ctrl+G</code>) y edita con copia <code>.bak</code> automática.</p>
+                <div class="card-tags"><span class="mini-tag">CodeMirror</span><span class="mini-tag" data-i18n="feat.c3_t2">Buscar/Reemplazar</span></div>
+            </div>
+
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#f59e0b,#d97706);"><i class="fa-solid fa-list-check"></i></div>
+                <h3 data-i18n="feat.c4_t">Fichas, Tareas e Informes PDF</h3>
+                <p data-i18n="feat.c4_d">Cada proyecto cuenta con ficha técnica, estado, tareas vinculadas automáticamente a hallazgos críticos e informes ejecutivos listos para imprimir o guardar en PDF.</p>
+                <div class="card-tags"><span class="mini-tag" data-i18n="feat.c4_t1">Trazabilidad</span><span class="mini-tag" data-i18n="feat.c4_t2">Exportación HTML/PDF</span></div>
+            </div>
+
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#8b5cf6,#6366f1);"><i class="fa-solid fa-robot"></i></div>
+                <h3 data-i18n="feat.c5_t">Agentes, Habilidades y Copilot</h3>
+                <p data-i18n="feat.c5_d">Ejecuta agentes de inspección, define estándares corporativos reutilizables y trabaja con borradores fantasma o parches revisados línea por línea.</p>
+                <div class="card-tags"><span class="mini-tag" data-i18n="feat.c5_t1">Borradores Ghost</span><span class="mini-tag" data-i18n="feat.c5_t2">Parches Diff</span></div>
+            </div>
+
+            <div class="card">
+                <div class="icon-box" style="background:linear-gradient(135deg,#06b6d4,#0284c7);"><i class="fa-solid fa-users-gear"></i></div>
+                <h3 data-i18n="feat.c6_t">Multiusuario y Portal de Acceso</h3>
+                <p data-i18n="feat.c6_d">Asigna carpetas y permisos granulares (Editar, Auditar, IDE, IA, Agentes) para desarrolladores, managers y auditores, con generador de portal raíz incluido.</p>
+                <div class="card-tags"><span class="mini-tag" data-i18n="feat.c6_t1">Roles RBAC</span><span class="mini-tag" data-i18n="feat.c6_t2">Anti Fuerza Bruta</span></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- AUDITORÍA E IDE -->
+    <section id="seguridad">
+        <div class="split">
+            <div class="media-frame">
+                <img src="assets/images/auditor-ide.png" alt="DevonMux Security Audit & Safe Patches"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                <div class="img-fallback">
+                    <i class="fa-solid fa-shield-virus"></i>
+                    <strong data-i18n-html="fb.aud_title">Coloca aquí <code>assets/images/auditor-ide.png</code></strong>
+                    <small data-i18n="fb.aud_desc">Escaneo de vulnerabilidades, parches paso a paso y copias de seguridad.</small>
+                </div>
+            </div>
+            <div>
+                <div class="pill"><i class="fa-solid fa-lock"></i> <span data-i18n="sec.pill">Seguridad real antes de tocar disco</span></div>
+                <h2 style="font-size:2.05rem; line-height:1.18; margin-bottom:14px; font-weight:900;" data-i18n="sec.title">Edita código en servidor con red de seguridad total</h2>
+                <p style="color:var(--dim); margin-bottom:20px;" data-i18n="sec.sub">
+                    Olvídate de sobrescribir archivos a ciegas por FTP. DevonMux protege tus carpetas sensibles y registra cada cambio con autor, fecha y respaldo previo.
+                </p>
+                <div class="steps">
+                    <div class="step">
+                        <div class="step-num">1</div>
+                        <div>
+                            <h4 data-i18n="sec.s1_t">Bloqueo Solo Lectura (RO) y Permisos por Rol</h4>
+                            <p data-i18n="sec.s1_d">Marca carpetas en producción como Solo Lectura o limita a cada usuario si puede editar, crear archivos/carpetas, auditar o usar IA.</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-num">2</div>
+                        <div>
+                            <h4 data-i18n="sec.s2_t">Asistente de Parches y Borradores Fantasma</h4>
+                            <p data-i18n="sec.s2_d">La IA propone archivos nuevos en base de datos y parches exactos de búsqueda/reemplazo que revisas y apruebas visualmente paso a paso.</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-num">3</div>
+                        <div>
+                            <h4 data-i18n-html="sec.s3_t">Backups <code>.bak</code> automáticos y Restauración</h4>
+                            <p data-i18n-html="sec.s3_d">Cada modificación o borrado guarda una copia previa en <code>_backups/</code> restaurable en 1 clic desde el historial del proyecto.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CASCADA MULTI-IA -->
+    <section id="ia">
+        <div class="sec-head">
+            <div class="pill indigo"><i class="fa-solid fa-network-wired"></i> <span data-i18n="ai.pill">Local sin coste + Cloud con respaldo</span></div>
+            <h2 data-i18n="ai.title">Cascada Inteligente de Modelos IA</h2>
+            <p data-i18n="ai.sub">
+                Elige el orden exacto de tus motores (#1, #2, #3...). Si el primer modelo falla o agota cuota, DevonMux salta automáticamente al siguiente sin interrumpir tu flujo.
+            </p>
+        </div>
+
+        <div class="split">
+            <div>
+                <div class="showcase-tabs">
+                    <button type="button" class="tab-pill active" onclick="switchTab(this, 'ia-local')"><i class="fa-solid fa-laptop-code"></i> <span data-i18n="ai.tab_local">IA Local (0 Tokens)</span></button>
+                    <button type="button" class="tab-pill" onclick="switchTab(this, 'ia-cloud')"><i class="fa-solid fa-cloud"></i> <span data-i18n="ai.tab_cloud">Cloud APIs</span></button>
+                </div>
+
+                <div id="ia-local" class="tab-panel active">
+                    <div class="steps">
+                        <div class="step">
+                            <div class="step-num"><i class="fa-solid fa-server"></i></div>
+                            <div>
+                                <h4>Ollama, LM Studio, llama.cpp, Jan &amp; vLLM</h4>
+                                <p data-i18n="ai.l1_d">Conecta modelos locales ejecutándose en tu propio equipo (Gemma, Qwen, Llama, Mistral) para auditar y programar sin gastar un solo token externo.</p>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <div class="step-num"><i class="fa-solid fa-gauge-high"></i></div>
+                            <div>
+                                <h4 data-i18n="ai.l2_t">Control automático de ventana de contexto</h4>
+                                <p data-i18n="ai.l2_d">Ajusta el límite de tokens de cada motor local desde Ajustes y solicita archivos concretos bajo demanda cuando el contexto sea ajustado.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="ia-cloud" class="tab-panel">
+                    <div class="steps">
+                        <div class="step">
+                            <div class="step-num"><i class="fa-solid fa-key"></i></div>
+                            <div>
+                                <h4>Gemini, OpenAI GPT, Claude &amp; xAI Grok</h4>
+                                <p data-i18n="ai.c1_d">Sincroniza tus modelos disponibles directamente desde la API oficial y combina distintos proveedores en la misma cascada de respaldo.</p>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <div class="step-num"><i class="fa-solid fa-shield-halved"></i></div>
+                            <div>
+                                <h4 data-i18n="ai.c2_t">Almacenamiento cifrado AES-256-GCM</h4>
+                                <p data-i18n-html="ai.c2_d">Tus API Keys nunca se exponen en el código fuente ni al navegador: se guardan cifradas en <code>config/ai_catalog.json</code> protegido por <code>.htaccess</code>.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="media-frame">
+                <img src="assets/images/ai-cascade.png" alt="DevonMux AI Cascade Architecture"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                <div class="img-fallback">
+                    <i class="fa-solid fa-diagram-project"></i>
+                    <strong data-i18n-html="fb.ai_title">Coloca aquí <code>assets/images/ai-cascade.png</code></strong>
+                    <small data-i18n="fb.ai_desc">Esquema visual de cascada IA entre modelos locales (0 tokens) y cloud cifrados.</small>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MUSE Y MULTI-DISPOSITIVO -->
+    <section id="muse">
+        <div class="sec-head">
+            <div class="pill emerald"><i class="fa-solid fa-mobile-screen-button"></i> <span data-i18n="muse.pill">Flujo conectado multi-dispositivo</span></div>
+            <h2 data-i18n="muse.title">Usa DevonMux con Muse desde cualquier dispositivo</h2>
+            <p data-i18n="muse.sub">
+                Al funcionar íntegramente como aplicación web en tu servidor o PC, tu navegador se convierte en tu estación de trabajo completa sin instalar editores pesados en cada pantalla.
+            </p>
+        </div>
+
+        <div class="split">
+            <div class="steps">
+                <div class="step">
+                    <div class="step-num">1</div>
+                    <div>
+                        <h4 data-i18n="muse.s1_t">Despliega en tu PC Windows o servidor</h4>
+                        <p data-i18n="muse.s1_d">Instálalo en tu hosting o en tu Windows local (XAMPP, Laragon, WAMP) y añade las carpetas de tus proyectos.</p>
+                    </div>
+                </div>
+                <div class="step">
+                    <div class="step-num">2</div>
+                    <div>
+                        <h4 data-i18n="muse.s2_t">Accede desde móvil, tablet, Mac o Linux</h4>
+                        <p data-i18n="muse.s2_d">Abre el panel por red local o mediante túnel privado HTTPS (Tailscale o Cloudflare Tunnel) con la misma interfaz adaptativa.</p>
+                    </div>
+                </div>
+                <div class="step">
+                    <div class="step-num">3</div>
+                    <div>
+                        <h4 data-i18n="muse.s3_t">Combina Muse con el IDE y el Buscador</h4>
+                        <p data-i18n-html="muse.s3_d">Localiza al instante archivos y líneas afectadas en DevonMux, diseña la solución con <strong>Muse</strong> desde ese mismo dispositivo y aplica los parches con backup automático.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="media-frame">
+                <img src="assets/images/muse-multi-device.png" alt="DevonMux and Muse across Windows, tablet and smartphone"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                <div class="img-fallback">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                    <strong data-i18n-html="fb.muse_title">Coloca aquí <code>assets/images/muse-multi-device.png</code></strong>
+                    <small data-i18n="fb.muse_desc">Render del ecosistema sincronizado en portátil Windows, tablet y móvil.</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="devices-strip">
+            <div class="dev-pill"><i class="fa-brands fa-windows"></i><div><strong>Windows 10 / 11</strong><small data-i18n="dev.win">Servidor local (XAMPP/Laragon) o cliente web</small></div></div>
+            <div class="dev-pill"><i class="fa-brands fa-apple"></i><div><strong>macOS &amp; iPadOS</strong><small data-i18n="dev.mac">Edición y auditoría desde Safari o Chrome</small></div></div>
+            <div class="dev-pill"><i class="fa-brands fa-android"></i><div><strong data-i18n="dev.mob_t">Móviles y Tablets</strong><small data-i18n="dev.mob">Revisión rápida de alertas y parches en movilidad</small></div></div>
+            <div class="dev-pill"><i class="fa-brands fa-linux"></i><div><strong>Linux / VPS</strong><small data-i18n="dev.lin">Control multi-carpeta y multiusuario centralizado</small></div></div>
+        </div>
+    </section>
+
+    <!-- WINDOWS -->
+    <section id="windows">
+        <div class="win-box">
+            <div>
+                <div class="pill"><i class="fa-brands fa-windows"></i> <span data-i18n="win.pill">Puesta en marcha en minutos</span></div>
+                <h2 style="font-size:1.85rem; margin-bottom:12px; font-weight:900;" data-i18n="win.title">Instalación guiada en Windows y Servidores</h2>
+                <p style="color:var(--dim); font-size:0.95rem; margin-bottom:12px;" data-i18n-html="win.p1">
+                    El instalador de <strong>DevonMux</strong> detecta automáticamente tu entorno MySQL/MariaDB local (como XAMPP y su <code>my.ini</code>), crea la base de datos y genera un usuario SQL exclusivo con privilegios limitados.
+                </p>
+                <p style="color:var(--dim); font-size:0.92rem;" data-i18n-html="win.p2">
+                    En el Paso 2 del asistente podrás conectar al instante <strong>Ollama</strong> o <strong>LM Studio</strong> en local o tus claves en la nube para dejar la cascada lista desde el primer minuto.
+                </p>
+            </div>
+            <div class="code-box" id="win-code-box">
+<span class="hl" data-i18n="win.c1"># 1. Copia la carpeta en tu servidor web</span>
+C:\xampp\htdocs\devonmux\
+
+<span class="hl" data-i18n="win.c2"># 2. Abre el instalador guiado</span>
+http://127.0.0.1/devonmux/
+
+<span class="hl" data-i18n="win.c3"># 3. Conecta desde otro dispositivo en tu red</span>
+http://<span class="ok" data-i18n="win.ip">IP-DE-TU-EQUIPO</span>/devonmux/
+
+<span class="hl" data-i18n="win.c4"># 4. Motores IA locales listos por defecto</span>
+Ollama:    <span class="ok">http://127.0.0.1:11434/v1</span>
+LM Studio: <span class="ok">http://127.0.0.1:1234/v1</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA FINAL -->
+    <section>
+        <div class="cta">
+            <h2 data-i18n="cta.title">Tu código auditado, respaldado y conectado con IA</h2>
+            <p data-i18n="cta.sub">
+                Centraliza tus proyectos, detecta vulnerabilidades y errores antes de producción y edita con total tranquilidad desde cualquier navegador.
+            </p>
+            <a href="index.php" class="btn btn-primary js-panel-link"><i class="fa-solid fa-play"></i> <span data-i18n="cta.btn">Abrir DevonMux ahora</span></a>
+        </div>
+    </section>
+
+</main>
+
+<footer>
+    <div class="container" data-i18n="footer.text">
+        DevonMux — Centro de Control de Proyectos, Auditoría de Código e IDE Web
+    </div>
+</footer>
+
+<script>
+const I18N = {
+    es: {
+        _title: 'DevonMux — Centro de Control, Auditoría de Código, IDE Web e IA',
+        'nav.features': 'Funciones',
+        'nav.security': 'Auditoría & IDE',
+        'nav.ai': 'Cascada IA',
+        'nav.muse': 'Muse & Dispositivos',
+        'nav.windows': 'Windows',
+        'nav.open_panel': 'Abrir Panel',
+        'hero.pill': 'Explorador · Auditoría OWASP · IDE Web · Multi-IA',
+        'hero.title': 'Controla tu código y <span class="grad-text">programa con IA y Muse</span> desde cualquier pantalla',
+        'hero.desc': '<strong>DevonMux</strong> unifica la exploración de carpetas de tu servidor o PC Windows, la detección automática de errores PHP/JS y vulnerabilidades, y un IDE web seguro con buscador, reemplazo, backups automáticos y cascada de IA local o en la nube.',
+        'hero.cta_primary': 'Entrar a DevonMux',
+        'hero.cta_sec': 'Ver Cascada IA Local',
+        'hero.tag1': 'Backups <code>.bak</code> en cada guardado',
+        'hero.tag2': 'Solo Lectura (RO) o Escritura (RW)',
+        'hero.tag3': 'Cifrado AES-256-GCM de claves',
+        'stats.enc': 'Claves API cifradas en servidor',
+        'stats.zero_val': '0 Tokens',
+        'stats.zero': 'Compatible con Ollama & LM Studio',
+        'stats.web': 'Sin instalar IDE en cada equipo',
+        'stats.click_val': '1 Clic',
+        'stats.click': 'Restauración desde <code>_backups/</code>',
+        'feat.title': 'Todo lo que necesitas para gobernar tus proyectos',
+        'feat.sub': 'Diseñado para desarrolladores independientes, equipos técnicos y administradores que mantienen múltiples aplicaciones web en local o en producción.',
+        'feat.c1_t': 'Explorador de Servidor y Buscador',
+        'feat.c1_d': 'Registra carpetas exactas de tu servidor o disco Windows, busca palabras dentro de todo el proyecto o abre cualquier archivo de texto con buscador y resaltado de líneas.',
+        'feat.c1_t1': 'Solo Lectura (RO)',
+        'feat.c1_t2': 'Grep interno',
+        'feat.c2_t': 'Auditoría de Sintaxis y OWASP',
+        'feat.c2_d': 'Verifica errores fatales PHP con <code>TOKEN_PARSE</code>, detecta SQLi, XSS, CSRF, LFI, archivos <code>.env</code>/<code>.sql</code> expuestos y los agrupa por criticidad y urgencia.',
+        'feat.c2_t1': 'Inmediata / Alta',
+        'feat.c2_t2': 'Sin coste API',
+        'feat.c3_t': 'IDE Web Completo con Backups',
+        'feat.c3_d': 'Crea archivos y carpetas según tus permisos, busca y reemplaza con Regex (<code>Ctrl+F</code> / <code>Ctrl+H</code>), salta a cualquier línea (<code>Ctrl+G</code>) y edita con copia <code>.bak</code> automática.',
+        'feat.c3_t2': 'Buscar/Reemplazar',
+        'feat.c4_t': 'Fichas, Tareas e Informes PDF',
+        'feat.c4_d': 'Cada proyecto cuenta con ficha técnica, estado, tareas vinculadas automáticamente a hallazgos críticos e informes ejecutivos listos para imprimir o guardar en PDF.',
+        'feat.c4_t1': 'Trazabilidad',
+        'feat.c4_t2': 'Exportación HTML/PDF',
+        'feat.c5_t': 'Agentes, Habilidades y Copilot',
+        'feat.c5_d': 'Ejecuta agentes de inspección, define estándares corporativos reutilizables y trabaja con borradores fantasma o parches revisados línea por línea.',
+        'feat.c5_t1': 'Borradores Ghost',
+        'feat.c5_t2': 'Parches Diff',
+        'feat.c6_t': 'Multiusuario y Portal de Acceso',
+        'feat.c6_d': 'Asigna carpetas y permisos granulares (Editar, Auditar, IDE, IA, Agentes) para desarrolladores, managers y auditores, con generador de portal raíz incluido.',
+        'feat.c6_t1': 'Roles RBAC',
+        'feat.c6_t2': 'Anti Fuerza Bruta',
+        'sec.pill': 'Seguridad real antes de tocar disco',
+        'sec.title': 'Edita código en servidor con red de seguridad total',
+        'sec.sub': 'Olvídate de sobrescribir archivos a ciegas por FTP. DevonMux protege tus carpetas sensibles y registra cada cambio con autor, fecha y respaldo previo.',
+        'sec.s1_t': 'Bloqueo Solo Lectura (RO) y Permisos por Rol',
+        'sec.s1_d': 'Marca carpetas en producción como Solo Lectura o limita a cada usuario si puede editar, crear archivos/carpetas, auditar o usar IA.',
+        'sec.s2_t': 'Asistente de Parches y Borradores Fantasma',
+        'sec.s2_d': 'La IA propone archivos nuevos en base de datos y parches exactos de búsqueda/reemplazo que revisas y apruebas visualmente paso a paso.',
+        'sec.s3_t': 'Backups <code>.bak</code> automáticos y Restauración',
+        'sec.s3_d': 'Cada modificación o borrado guarda una copia previa en <code>_backups/</code> restaurable en 1 clic desde el historial del proyecto.',
+        'ai.pill': 'Local sin coste + Cloud con respaldo',
+        'ai.title': 'Cascada Inteligente de Modelos IA',
+        'ai.sub': 'Elige el orden exacto de tus motores (#1, #2, #3...). Si el primer modelo falla o agota cuota, DevonMux salta automáticamente al siguiente sin interrumpir tu flujo.',
+        'ai.tab_local': 'IA Local (0 Tokens)',
+        'ai.tab_cloud': 'Cloud APIs',
+        'ai.l1_d': 'Conecta modelos locales ejecutándose en tu propio equipo (Gemma, Qwen, Llama, Mistral) para auditar y programar sin gastar un solo token externo.',
+        'ai.l2_t': 'Control automático de ventana de contexto',
+        'ai.l2_d': 'Ajusta el límite de tokens de cada motor local desde Ajustes y solicita archivos concretos bajo demanda cuando el contexto sea ajustado.',
+        'ai.c1_d': 'Sincroniza tus modelos disponibles directamente desde la API oficial y combina distintos proveedores en la misma cascada de respaldo.',
+        'ai.c2_t': 'Almacenamiento cifrado AES-256-GCM',
+        'ai.c2_d': 'Tus API Keys nunca se exponen en el código fuente ni al navegador: se guardan cifradas en <code>config/ai_catalog.json</code> protegido por <code>.htaccess</code>.',
+        'muse.pill': 'Flujo conectado multi-dispositivo',
+        'muse.title': 'Usa DevonMux con Muse desde cualquier dispositivo',
+        'muse.sub': 'Al funcionar íntegramente como aplicación web en tu servidor o PC, tu navegador se convierte en tu estación de trabajo completa sin instalar editores pesados en cada pantalla.',
+        'muse.s1_t': 'Despliega en tu PC Windows o servidor',
+        'muse.s1_d': 'Instálalo en tu hosting o en tu Windows local (XAMPP, Laragon, WAMP) y añade las carpetas de tus proyectos.',
+        'muse.s2_t': 'Accede desde móvil, tablet, Mac o Linux',
+        'muse.s2_d': 'Abre el panel por red local o mediante túnel privado HTTPS (Tailscale o Cloudflare Tunnel) con la misma interfaz adaptativa.',
+        'muse.s3_t': 'Combina Muse con el IDE y el Buscador',
+        'muse.s3_d': 'Localiza al instante archivos y líneas afectadas en DevonMux, diseña la solución con <strong>Muse</strong> desde ese mismo dispositivo y aplica los parches con backup automático.',
+        'dev.win': 'Servidor local (XAMPP/Laragon) o cliente web',
+        'dev.mac': 'Edición y auditoría desde Safari o Chrome',
+        'dev.mob_t': 'Móviles y Tablets',
+        'dev.mob': 'Revisión rápida de alertas y parches en movilidad',
+        'dev.lin': 'Control multi-carpeta y multiusuario centralizado',
+        'win.pill': 'Puesta en marcha en minutos',
+        'win.title': 'Instalación guiada en Windows y Servidores',
+        'win.p1': 'El instalador de <strong>DevonMux</strong> detecta automáticamente tu entorno MySQL/MariaDB local (como XAMPP y su <code>my.ini</code>), crea la base de datos y genera un usuario SQL exclusivo con privilegios limitados.',
+        'win.p2': 'En el Paso 2 del asistente podrás conectar al instante <strong>Ollama</strong> o <strong>LM Studio</strong> en local o tus claves en la nube para dejar la cascada lista desde el primer minuto.',
+        'win.c1': '# 1. Copia la carpeta en tu servidor web',
+        'win.c2': '# 2. Abre el instalador guiado',
+        'win.c3': '# 3. Conecta desde otro dispositivo en tu red',
+        'win.ip': 'IP-DE-TU-EQUIPO',
+        'win.c4': '# 4. Motores IA locales listos por defecto',
+        'cta.title': 'Tu código auditado, respaldado y conectado con IA',
+        'cta.sub': 'Centraliza tus proyectos, detecta vulnerabilidades y errores antes de producción y edita con total tranquilidad desde cualquier navegador.',
+        'cta.btn': 'Abrir DevonMux ahora',
+        'footer.text': 'DevonMux — Centro de Control de Proyectos, Auditoría de Código e IDE Web',
+        'fb.hero_title': 'Coloca aquí <code>assets/images/hero-devonmux.png</code>',
+        'fb.hero_desc': 'Captura o render principal del panel de control, árbol de archivos e IDE.',
+        'fb.aud_title': 'Coloca aquí <code>assets/images/auditor-ide.png</code>',
+        'fb.aud_desc': 'Escaneo de vulnerabilidades, parches paso a paso y copias de seguridad.',
+        'fb.ai_title': 'Coloca aquí <code>assets/images/ai-cascade.png</code>',
+        'fb.ai_desc': 'Esquema visual de cascada IA entre modelos locales (0 tokens) y cloud cifrados.',
+        'fb.muse_title': 'Coloca aquí <code>assets/images/muse-multi-device.png</code>',
+        'fb.muse_desc': 'Render del ecosistema sincronizado en portátil Windows, tablet y móvil.'
+    },
+    en: {
+        _title: 'DevonMux — Control Center, Code Auditor, Web IDE & AI',
+        'nav.features': 'Features',
+        'nav.security': 'Audit & IDE',
+        'nav.ai': 'AI Cascade',
+        'nav.muse': 'Muse & Devices',
+        'nav.windows': 'Windows',
+        'nav.open_panel': 'Open Panel',
+        'hero.pill': 'Explorer · OWASP Audit · Web IDE · Multi-AI',
+        'hero.title': 'Control your code and <span class="grad-text">build with AI &amp; Muse</span> from any screen',
+        'hero.desc': '<strong>DevonMux</strong> unifies server or Windows folder exploration, automatic PHP/JS syntax and vulnerability scanning, and a safe web IDE with search &amp; replace, automatic backups, and local or cloud AI cascade.',
+        'hero.cta_primary': 'Launch DevonMux',
+        'hero.cta_sec': 'Explore Local AI Cascade',
+        'hero.tag1': 'Automatic <code>.bak</code> backups on every save',
+        'hero.tag2': 'Read-Only (RO) or Read &amp; Write (RW)',
+        'hero.tag3': 'AES-256-GCM encrypted API keys',
+        'stats.enc': 'Encrypted API keys on server',
+        'stats.zero_val': '0 Tokens',
+        'stats.zero': 'Works with Ollama & LM Studio',
+        'stats.web': 'No local IDE install per device',
+        'stats.click_val': '1 Click',
+        'stats.click': 'Restore from <code>_backups/</code>',
+        'feat.title': 'Everything you need to govern your projects',
+        'feat.sub': 'Built for solo developers, engineering teams, and sysadmins managing multiple web applications locally or in production.',
+        'feat.c1_t': 'Server Explorer & Text Search',
+        'feat.c1_d': 'Register exact folders on your server or Windows drive, search keywords across the whole project, or open any text file with line highlighting and word search.',
+        'feat.c1_t1': 'Read-Only (RO)',
+        'feat.c1_t2': 'Built-in Grep',
+        'feat.c2_t': 'Syntax & OWASP Security Audit',
+        'feat.c2_d': 'Checks fatal PHP syntax errors via <code>TOKEN_PARSE</code>, detects SQLi, XSS, CSRF, LFI, exposed <code>.env</code>/<code>.sql</code> files, and ranks them by criticality and urgency.',
+        'feat.c2_t1': 'Immediate / High',
+        'feat.c2_t2': 'Zero API Cost',
+        'feat.c3_t': 'Full Web IDE with Backups',
+        'feat.c3_d': 'Create files and folders by permission, search &amp; replace with Regex (<code>Ctrl+F</code> / <code>Ctrl+H</code>), jump to any line (<code>Ctrl+G</code>), and save with automatic <code>.bak</code> backups.',
+        'feat.c3_t2': 'Find & Replace',
+        'feat.c4_t': 'Records, Tasks & PDF Reports',
+        'feat.c4_d': 'Every project includes a status record, tasks automatically linked to critical findings, and executive reports ready to print or export as PDF.',
+        'feat.c4_t1': 'Traceability',
+        'feat.c4_t2': 'HTML/PDF Export',
+        'feat.c5_t': 'Agents, Skills & AI Copilot',
+        'feat.c5_d': 'Run inspection agents, define reusable coding standards, and review AI ghost drafts or line-by-line diff patches before writing to disk.',
+        'feat.c5_t1': 'Ghost Drafts',
+        'feat.c5_t2': 'Diff Patches',
+        'feat.c6_t': 'Multi-User Roles & Access Portal',
+        'feat.c6_d': 'Assign specific folders and granular permissions (Edit, Audit, IDE, AI, Agents) to developers, managers, and auditors, plus a root login portal generator.',
+        'feat.c6_t1': 'RBAC Roles',
+        'feat.c6_t2': 'Brute-Force Shield',
+        'sec.pill': 'Real safety before touching disk',
+        'sec.title': 'Edit server code with a complete safety net',
+        'sec.sub': 'Stop overwriting files blindly over FTP. DevonMux protects critical folders and logs every change with author, timestamp, and prior backup.',
+        'sec.s1_t': 'Read-Only (RO) Lock & Role Permissions',
+        'sec.s1_d': 'Lock production folders as Read-Only or restrict per user who can edit, create files/folders, run audits, or use AI.',
+        'sec.s2_t': 'Step-by-Step Patch Wizard & Ghost Drafts',
+        'sec.s2_d': 'AI proposes new files inside the database and exact search/replace patches that you inspect and approve visually step by step.',
+        'sec.s3_t': 'Automatic <code>.bak</code> Backups & Restore',
+        'sec.s3_d': 'Every save or delete creates a prior snapshot in <code>_backups/</code> restorable in 1 click from the project changelog.',
+        'ai.pill': 'Zero-cost Local + Cloud Failover',
+        'ai.title': 'Smart Multi-AI Model Cascade',
+        'ai.sub': 'Pick the exact priority order (#1, #2, #3...). If the first model fails or hits quota, DevonMux automatically falls back to the next active engine.',
+        'ai.tab_local': 'Local AI (0 Tokens)',
+        'ai.tab_cloud': 'Cloud APIs',
+        'ai.l1_d': 'Connect local models running on your own machine (Gemma, Qwen, Llama, Mistral) to audit and code without spending external API tokens.',
+        'ai.l2_t': 'Automatic Context Window Control',
+        'ai.l2_d': 'Tune the max token budget for each local provider in Settings and request specific files on demand when context is tight.',
+        'ai.c1_d': 'Sync your live available models directly from official APIs and combine multiple providers in the same failover cascade.',
+        'ai.c2_t': 'AES-256-GCM Encrypted Storage',
+        'ai.c2_d': 'Your API keys are never exposed in source code or sent to the browser: they are stored encrypted in <code>config/ai_catalog.json</code> protected by <code>.htaccess</code>.',
+        'muse.pill': 'Connected multi-device workflow',
+        'muse.title': 'Use DevonMux with Muse from any device',
+        'muse.sub': 'Because it runs as a web application on your server or PC, your browser becomes your full workstation without installing heavy editors on every screen.',
+        'muse.s1_t': 'Deploy on your Windows PC or server',
+        'muse.s1_d': 'Install it on your hosting or local Windows (XAMPP, Laragon, WAMP) and register your project folders.',
+        'muse.s2_t': 'Access from phone, tablet, Mac or Linux',
+        'muse.s2_d': 'Open the panel on your LAN or through a private HTTPS tunnel (Tailscale or Cloudflare Tunnel) with the same responsive UI.',
+        'muse.s3_t': 'Combine Muse with the Web IDE & Search',
+        'muse.s3_d': 'Pinpoint affected files and lines in DevonMux, design the fix with <strong>Muse</strong> on the same device, and apply patches with automatic backups.',
+        'dev.win': 'Local server (XAMPP/Laragon) or web client',
+        'dev.mac': 'Edit & audit from Safari or Chrome',
+        'dev.mob_t': 'Phones & Tablets',
+        'dev.mob': 'Quickly review urgent alerts and patches on the go',
+        'dev.lin': 'Centralized multi-folder and multi-user control',
+        'win.pill': 'Up and running in minutes',
+        'win.title': 'Guided Setup on Windows & Servers',
+        'win.p1': 'The <strong>DevonMux</strong> installer auto-detects your local MySQL/MariaDB stack (like XAMPP and its <code>my.ini</code>), creates the database, and sets up a dedicated least-privilege SQL user.',
+        'win.p2': 'In Step 2 of the wizard you can immediately connect local <strong>Ollama</strong> or <strong>LM Studio</strong> or your cloud API keys so your cascade is ready from minute one.',
+        'win.c1': '# 1. Copy the folder into your web server',
+        'win.c2': '# 2. Open the guided installer',
+        'win.c3': '# 3. Connect from any device on your network',
+        'win.ip': 'YOUR-MACHINE-IP',
+        'win.c4': '# 4. Local AI engines preconfigured',
+        'cta.title': 'Your code audited, backed up, and AI-connected',
+        'cta.sub': 'Centralize your projects, catch vulnerabilities and bugs before production, and edit safely from any browser.',
+        'cta.btn': 'Open DevonMux now',
+        'footer.text': 'DevonMux — Project Control Center, Code Auditor & Web IDE',
+        'fb.hero_title': 'Place <code>assets/images/hero-devonmux.png</code> here',
+        'fb.hero_desc': 'Main render or screenshot of the control dashboard, file tree, and Web IDE.',
+        'fb.aud_title': 'Place <code>assets/images/auditor-ide.png</code> here',
+        'fb.aud_desc': 'Vulnerability scan, step-by-step patches, and automatic backups.',
+        'fb.ai_title': 'Place <code>assets/images/ai-cascade.png</code> here',
+        'fb.ai_desc': 'Visual AI cascade diagram bridging local models (0 tokens) and encrypted cloud APIs.',
+        'fb.muse_title': 'Place <code>assets/images/muse-multi-device.png</code> here',
+        'fb.muse_desc': 'Synchronized workflow mockup across Windows laptop, tablet, and smartphone.'
+    }
+};
+
+function getCookie(name) {
+    const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+}
+
+function setLang(lang) {
+    if (!I18N[lang]) lang = 'es';
+    const dict = I18N[lang];
+    document.documentElement.lang = lang;
+    document.title = dict._title;
+
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k] !== undefined) el.textContent = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => {
+        const k = el.getAttribute('data-i18n-html');
+        if (dict[k] !== undefined) el.innerHTML = dict[k];
+    });
+
+    document.querySelectorAll('.lang-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-lang') === lang);
+    });
+    document.querySelectorAll('.js-panel-link').forEach(a => {
+        a.setAttribute('href', 'index.php?lang=' + encodeURIComponent(lang));
+    });
+
+    try { localStorage.setItem('devonmux_lang', lang); } catch (e) {}
+    document.cookie = 'devonmux_lang=' + encodeURIComponent(lang) + '; path=/; max-age=31536000; SameSite=Lax';
+}
+
+function switchTab(btn, panelId) {
+    document.querySelectorAll('.tab-pill').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const target = document.getElementById(panelId);
+    if (target) target.classList.add('active');
+}
+
+(function initLang() {
+    const urlLang = new URLSearchParams(window.location.search).get('lang');
+    const cookieLang = getCookie('devonmux_lang');
+    let lsLang = '';
+    try { lsLang = localStorage.getItem('devonmux_lang') || ''; } catch (e) {}
+    const navLang = (navigator.language || 'es').toLowerCase().startsWith('en') ? 'en' : 'es';
+    const picked = [urlLang, cookieLang, lsLang, navLang].find(l => l === 'es' || l === 'en') || 'es';
+    setLang(picked);
+})();
+</script>
+</body>
+</html>
