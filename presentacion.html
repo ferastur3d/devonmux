@@ -242,8 +242,8 @@
                 <button type="button" class="lang-btn active" data-lang="es" onclick="setLang('es')">ES</button>
                 <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
             </div>
-            <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary btn-sm js-panel-link">
-                <i class="fa-solid fa-right-to-bracket"></i> <span data-i18n="nav.open_panel">Abrir Panel</span>
+            <a href="https://github.com/ferastur3d/devonmux" class="btn btn-primary btn-sm js-panel-link">
+                <i class="fa-solid fa-right-to-bracket"></i> <span data-i18n="nav.open_panel">Ver en GitHub</span>
             </a>
             <button type="button" class="menu-toggle" onclick="document.getElementById('mob-nav').classList.toggle('open')" aria-label="Menú">
                 <i class="fa-solid fa-bars"></i>
@@ -272,7 +272,7 @@
                 backups automáticos y cascada de IA local o en la nube.
             </p>
             <div class="hero-actions">
-                <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary js-panel-link"><i class="fa-solid fa-rocket"></i> <span data-i18n="hero.cta_primary">Entrar a DevonMux</span></a>
+                <a href="https://github.com/ferastur3d/devonmux" class="btn btn-primary js-panel-link"><i class="fa-solid fa-rocket"></i> <span data-i18n="hero.cta_primary">Ver en GitHub</span></a>
                 <a href="#ia" class="btn"><i class="fa-solid fa-microchip"></i> <span data-i18n="hero.cta_sec">Ver Cascada IA Local</span></a>
             </div>
             <div class="hero-tags">
@@ -559,7 +559,7 @@ LM Studio: <span class="ok">http://127.0.0.1:1234/v1</span>
             <p data-i18n="cta.sub">
                 Centraliza tus proyectos, detecta vulnerabilidades y errores antes de producción y edita con total tranquilidad desde cualquier navegador.
             </p>
-            <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary js-panel-link"><i class="fa-solid fa-play"></i> <span data-i18n="cta.btn">Abrir DevonMux ahora</span></a>
+            <a href="https://github.com/ferastur3d/devonmux" class="btn btn-primary js-panel-link"><i class="fa-solid fa-play"></i> <span data-i18n="cta.btn">Ver DevonMux en GitHub</span></a>
         </div>
     </section>
 
@@ -580,11 +580,11 @@ const I18N = {
         'nav.ai': 'Cascada IA',
         'nav.muse': 'Muse & Dispositivos',
         'nav.windows': 'Windows',
-        'nav.open_panel': 'Abrir Panel',
+        'nav.open_panel': 'Ver en GitHub',
         'hero.pill': 'Explorador · Auditoría OWASP · IDE Web · Multi-IA',
         'hero.title': 'Controla tu código y <span class="grad-text">programa con IA y Muse</span> desde cualquier pantalla',
         'hero.desc': '<strong>DevonMux</strong> unifica la exploración de carpetas de tu servidor o PC Windows, la detección automática de errores PHP/JS y vulnerabilidades, y un IDE web seguro con buscador, reemplazo, backups automáticos y cascada de IA local o en la nube.',
-        'hero.cta_primary': 'Entrar a DevonMux',
+        'hero.cta_primary': 'Ver en GitHub',
         'hero.cta_sec': 'Ver Cascada IA Local',
         'hero.tag1': 'Backups <code>.bak</code> en cada guardado',
         'hero.tag2': 'Solo Lectura (RO) o Escritura (RW)',
@@ -665,7 +665,7 @@ const I18N = {
         'win.c4': '# 4. Motores IA locales listos por defecto',
         'cta.title': 'Tu código auditado, respaldado y conectado con IA',
         'cta.sub': 'Centraliza tus proyectos, detecta vulnerabilidades y errores antes de producción y edita con total tranquilidad desde cualquier navegador.',
-        'cta.btn': 'Abrir DevonMux ahora',
+        'cta.btn': 'Ver DevonMux en GitHub',
         'footer.text': 'DevonMux — Centro de Control de Proyectos, Auditoría de Código e IDE Web',
         'fb.hero_title': 'Coloca aquí <code>assets/images/hero-devonmux.png</code>',
         'fb.hero_desc': 'Captura o render principal del panel de control, árbol de archivos e IDE.',
@@ -683,11 +683,11 @@ const I18N = {
         'nav.ai': 'AI Cascade',
         'nav.muse': 'Muse & Devices',
         'nav.windows': 'Windows',
-        'nav.open_panel': 'Open Panel',
+        'nav.open_panel': 'View on GitHub',
         'hero.pill': 'Explorer · OWASP Audit · Web IDE · Multi-AI',
         'hero.title': 'Control your code and <span class="grad-text">build with AI &amp; Muse</span> from any screen',
         'hero.desc': '<strong>DevonMux</strong> unifies server or Windows folder exploration, automatic PHP/JS syntax and vulnerability scanning, and a safe web IDE with search &amp; replace, automatic backups, and local or cloud AI cascade.',
-        'hero.cta_primary': 'Launch DevonMux',
+        'hero.cta_primary': 'Get it on GitHub',
         'hero.cta_sec': 'Explore Local AI Cascade',
         'hero.tag1': 'Automatic <code>.bak</code> backups on every save',
         'hero.tag2': 'Read-Only (RO) or Read &amp; Write (RW)',
@@ -768,7 +768,7 @@ const I18N = {
         'win.c4': '# 4. Local AI engines preconfigured',
         'cta.title': 'Your code audited, backed up, and AI-connected',
         'cta.sub': 'Centralize your projects, catch vulnerabilities and bugs before production, and edit safely from any browser.',
-        'cta.btn': 'Open DevonMux now',
+        'cta.btn': 'View DevonMux on GitHub',
         'footer.text': 'DevonMux — Project Control Center, Code Auditor & Web IDE',
         'fb.hero_title': 'Place <code>assets/images/hero-devonmux.png</code> here',
         'fb.hero_desc': 'Main render or screenshot of the control dashboard, file tree, and Web IDE.',
@@ -805,7 +805,7 @@ function setLang(lang) {
         b.classList.toggle('active', b.getAttribute('data-lang') === lang);
     });
     document.querySelectorAll('.js-panel-link').forEach(a => {
-        a.setAttribute('href', 'https://shareimages.free.nf/devonmux/index.php?lang=' + encodeURIComponent(lang));
+        a.setAttribute('href', 'https://github.com/ferastur3d/devonmux');
     });
 
     try { localStorage.setItem('devonmux_lang', lang); } catch (e) {}
