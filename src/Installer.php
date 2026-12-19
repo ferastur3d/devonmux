@@ -35,10 +35,11 @@ final class Installer {
     public static function handleInstallationProcess(string $empresa, string $logotipo): void {
         $availLangs = Lang::available();
         $availCodes = array_column($availLangs, 'code');
+        $explicitLang = isset($_GET['lang']) && in_array((string)$_GET['lang'], $availCodes, true);
         $reqLang = (string)($_GET['lang'] ?? $_POST['install_lang'] ?? $_COOKIE['devonmux_lang'] ?? '');
-        $needsLangPopup = ($reqLang === '' || !in_array($reqLang, $availCodes, true));
+        $needsLangPopup = (!$explicitLang && $_SERVER['REQUEST_METHOD'] !== 'POST');
         $curLangCode = in_array($reqLang, $availCodes, true) ? $reqLang : 'es';
-        if (isset($_GET['lang']) && in_array($_GET['lang'], $availCodes, true) && !headers_sent()) {
+        if ($explicitLang && !headers_sent()) {
             setcookie('devonmux_lang', $curLangCode, ['expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
         }
         $L = new Lang($curLangCode);
@@ -144,7 +145,10 @@ final class Installer {
             <style>
                 *{box-sizing:border-box}
                 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#080d1a 0%,#0f172a 55%,#0c4a6e 100%);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;padding:20px}
-                .card{background:#10182b;border:1px solid #233357;border-radius:18px;padding:28px;width:760px;max-width:100%;box-shadow:0 22px 54px rgba(0,0,0,.55)}
+                .card{background:#10182b;border:1px solid #233357;border-radius:18px;padding:28px;width:780px;max-width:100%;box-shadow:0 22px 54px rgba(0,0,0,.55)}
+                .wizard-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+                .w-step{background:#0b1222;border:1px solid #233357;border-radius:10px;padding:8px 10px;font-size:.76rem;color:#94a3b8;font-weight:700;text-align:center}
+                .w-step.active{border-color:#38bdf8;color:#38bdf8;background:rgba(56,189,248,.12)}
                 .top-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
                 .brand-row{display:flex;align-items:center;gap:12px}
                 .brand-row img{width:44px;height:44px;border-radius:10px;object-fit:contain;background:#080d1a;padding:4px;border:1px solid #233357}
@@ -193,6 +197,12 @@ final class Installer {
             </div>
 
             <div class="card">
+                <div class="wizard-steps">
+                    <div class="w-step active">1. <?= Security::e($L->t('install.w_lang_db')) ?></div>
+                    <div class="w-step">2. <?= Security::e($L->t('install.w_ai')) ?></div>
+                    <div class="w-step">3. <?= Security::e($L->t('install.w_explore')) ?></div>
+                    <div class="w-step">4. <?= Security::e($L->t('install.w_tour')) ?></div>
+                </div>
                 <div class="top-row">
                     <div class="brand-row">
                         <img src="<?= Security::e($logotipo) ?>" alt="DevonMux" onerror="this.style.display='none'">
@@ -213,7 +223,7 @@ final class Installer {
                             <h3 style="margin:0 0 8px;font-size:1.25rem;line-height:1.25;"><?= Security::e($L->t('install.welcome_title')) ?></h3>
                             <p style="margin:0;font-size:.86rem;color:#cbd5e1;line-height:1.5;"><?= Security::e($L->t('install.welcome_desc')) ?></p>
                         </div>
-                        <img src="hero-devonmux.png" alt="DevonMux" onerror="this.style.display='none'">
+                        <img src="assets/images/hero-devonmux.png" alt="DevonMux" onerror="this.style.display='none'">
                     </div>
 
                     <div class="steps-grid">
@@ -393,7 +403,7 @@ final class Installer {
                     <div style="display:flex;gap:8px;align-items:center;">
                         <a class="btn btn-sm" href="?setup_step=2&lang=es">ES</a>
                         <a class="btn btn-sm" href="?setup_step=2&lang=en">EN</a>
-                        <a class="btn" href="index.php"><?= Security::e($L->t('setup2.skip_btn')) ?> <i class="fa-solid fa-arrow-right"></i></a>
+                        <a class="btn" href="index.php?setup_step=3&lang=<?= Security::e(urlencode($L->code)) ?>"><?= Security::e($L->t('setup2.next_step_btn')) ?> <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
                 </div>
                 <div class="tour-grid">
@@ -461,7 +471,7 @@ final class Installer {
                         <div id="s2-cascade-list" style="min-height:110px;border:1px dashed #233357;border-radius:10px;padding:10px;margin-bottom:14px;">
                             <div style="color:#94a3b8;font-size:.8rem;text-align:center;padding:24px 8px;"><?= Security::e($L->t('setup2.cascade_empty')) ?></div>
                         </div>
-                        <button type="button" id="s2-finish" class="btn btn-success" style="width:100%;padding:12px;font-size:.92rem;"><i class="fa-solid fa-check-double"></i> <?= Security::e($L->t('setup2.finish_btn')) ?></button>
+                        <button type="button" id="s2-finish" class="btn btn-success" style="width:100%;padding:12px;font-size:.92rem;"><i class="fa-solid fa-arrow-right"></i> <?= Security::e($L->t('setup2.save_continue_btn')) ?></button>
                     </div>
                 </div>
             </div>
@@ -555,14 +565,163 @@ final class Installer {
         $('#s2-add-one').on('click', () => { const idx = $('#s2-pool-select').val(); if (idx === '' || idx === null) return; const p = poolModels.splice(parseInt(idx, 10), 1)[0]; if (p) { cascadeModels.push(p); renderPoolAndCascade(); } });
         $('#s2-open-popup').on('click', () => { if (!poolModels.length) return s2Toast(S2T.need_model, false); openIterativePopup(); });
         $('#s2-modal-cancel, #s2-modal-exit').on('click', () => $('#s2-pick-modal').hide());
+        const NEXT_STEP_URL = 'index.php?setup_step=3&lang=<?= Security::e(urlencode($L->code)) ?>';
         $('#s2-finish').on('click', () => {
-            if (!cascadeModels.length) { window.location.href = 'index.php'; return; }
+            if (!cascadeModels.length) { window.location.href = NEXT_STEP_URL; return; }
             const payload = cascadeModels.map((m, i) => ({ provider: m.provider, model_id: m.model_id, priority: i + 1, is_active: 1 }));
             $.post('index.php?action=save_models_priority', { models_json: JSON.stringify(payload), exclusive_cascade: 1 }, res => {
                 if (!res.success) return s2Toast(res.error, false);
-                s2Toast(S2T.saved_ok); window.location.href = 'index.php';
+                s2Toast(S2T.saved_ok); window.location.href = NEXT_STEP_URL;
             });
         });
+        </script>
+        </body>
+        </html>
+        <?php
+    }
+
+    public static function renderSetupStep3(string $empresa, string $logotipo, Lang $L): void {
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+        $isLocalEnv = str_contains($host, '127.0.0.1') || str_contains($host, 'localhost') || PHP_OS_FAMILY === 'Windows';
+        $rootDisplay = PROJECTS_ROOT;
+        $tourUrl = 'index.php?guided_tour=1&lang=' . urlencode($L->code);
+        ?>
+        <!DOCTYPE html>
+        <html lang="<?= Security::e($L->code) ?>">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="csrf-token" content="<?= Security::e($_SESSION['csrf_token']) ?>">
+            <title><?= Security::e($empresa . ' — ' . $L->t('setup3.title')) ?></title>
+            <link rel="icon" href="<?= Security::e($logotipo) ?>" type="image/png">
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+            <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+            <style>
+                *{box-sizing:border-box}
+                body{margin:0;min-height:100vh;background:linear-gradient(135deg,#080d1a 0%,#0f172a 55%,#0c4a6e 100%);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;padding:22px}
+                .wrap{max-width:980px;margin:0 auto}
+                .card{background:#10182b;border:1px solid #233357;border-radius:16px;padding:22px;margin-bottom:18px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
+                .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+                .brand{display:flex;align-items:center;gap:12px}
+                .brand img{width:42px;height:42px;border-radius:10px;background:#080d1a;padding:4px;border:1px solid #233357;object-fit:contain}
+                .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.72rem;font-weight:700;background:#1e3a8a;color:#93c5fd}
+                .env-banner{background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);border-radius:12px;padding:12px 15px;font-size:.84rem;color:#a7f3d0;margin-bottom:14px}
+                .split{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+                .lbl{display:block;font-size:.76rem;color:#94a3b8;font-weight:700;margin-bottom:4px}
+                .inp{width:100%;padding:9px 10px;background:#080d1a;border:1px solid #233357;color:#fff;border-radius:8px;font-size:.85rem}
+                .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-radius:9px;border:1px solid #233357;background:#16223d;color:#f1f5f9;font-weight:700;font-size:.82rem;cursor:pointer;text-decoration:none}
+                .btn:hover{border-color:#38bdf8;color:#38bdf8}
+                .btn-primary{background:linear-gradient(135deg,#38bdf8,#3b82f6);border:0;color:#fff}
+                .btn-success{background:linear-gradient(135deg,#10b981,#059669);border:0;color:#fff}
+                .btn-sm{padding:6px 10px;font-size:.76rem}
+                .dir-list{max-height:240px;overflow-y:auto;border:1px solid #233357;border-radius:10px;background:#080d1a;margin:10px 0}
+                .dir-row{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #16223d;cursor:pointer;font-size:.83rem}
+                .dir-row:hover{background:rgba(56,189,248,.14)}
+                .box{background:#0b1222;border:1px solid #233357;border-radius:12px;padding:14px;margin-bottom:12px}
+                .track{height:10px;background:#080d1a;border-radius:999px;overflow:hidden;margin-top:8px}
+                .fill{height:100%;width:0%;background:linear-gradient(135deg,#38bdf8,#3b82f6);transition:width .25s}
+                @media(max-width:820px){.split{grid-template-columns:1fr}}
+            </style>
+        </head>
+        <body>
+        <div class="wrap">
+            <div class="card">
+                <div class="top">
+                    <div class="brand">
+                        <img src="<?= Security::e($logotipo) ?>" alt="DevonMux" onerror="this.style.display='none'">
+                        <div>
+                            <span class="pill"><?= Security::e($L->t('setup3.badge')) ?></span>
+                            <h1 style="margin:4px 0 0;font-size:1.35rem;"><?= Security::e($L->t('setup3.title')) ?></h1>
+                        </div>
+                    </div>
+                    <a class="btn" href="<?= Security::e($tourUrl) ?>"><?= Security::e($L->t('setup3.skip_btn')) ?> <i class="fa-solid fa-arrow-right"></i></a>
+                </div>
+                <div class="env-banner">
+                    <i class="fa-solid <?= $isLocalEnv ? 'fa-desktop' : 'fa-server' ?>"></i>
+                    <strong><?= Security::e($isLocalEnv ? $L->t('setup3.env_local') : $L->t('setup3.env_server')) ?></strong> —
+                    <?= Security::e($L->t('auto.root_info')) ?> <code><?= Security::e($rootDisplay) ?></code>
+                </div>
+                <div class="split">
+                    <div class="box" style="margin:0;">
+                        <h3 style="margin:0 0 8px;font-size:1rem;"><i class="fa-solid fa-folder-tree" style="color:#38bdf8"></i> <?= Security::e($L->t('setup3.pick_title')) ?></h3>
+                        <p style="font-size:.8rem;color:#94a3b8;margin:0 0 10px;"><?= Security::e($L->t('setup3.pick_desc')) ?></p>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;" id="s3-drives"></div>
+                        <div style="display:flex;gap:6px;">
+                            <button type="button" class="btn btn-sm" id="s3-up"><i class="fa-solid fa-level-up-alt"></i> <?= Security::e($L->t('folder.up')) ?></button>
+                            <button type="button" class="btn btn-sm btn-primary" id="s3-use-webroot"><i class="fa-solid fa-house-laptop"></i> <?= Security::e($L->t('setup3.use_webroot')) ?></button>
+                            <input type="text" id="s3-cur-path" class="inp" readonly>
+                        </div>
+                        <div id="s3-dirs" class="dir-list"></div>
+                    </div>
+                    <div>
+                        <div class="box">
+                            <h3 style="margin:0 0 10px;font-size:1rem;"><i class="fa-solid fa-sliders" style="color:#34d399"></i> <?= Security::e($L->t('setup3.opts_title')) ?></h3>
+                            <label class="lbl"><?= Security::e($L->t('folder.perm_label')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0;cursor:pointer;"><input type="radio" name="s3_ro" value="1" checked> <?= Security::e($L->t('folder.perm_ro')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0 12px;cursor:pointer;"><input type="radio" name="s3_ro" value="0"> <?= Security::e($L->t('folder.perm_rw')) ?></label>
+                            <label class="lbl"><?= Security::e($L->t('folder.split_label')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0;cursor:pointer;"><input type="radio" name="s3_split" value="1" checked> <?= Security::e($L->t('folder.split_yes')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0 12px;cursor:pointer;"><input type="radio" name="s3_split" value="0"> <?= Security::e($L->t('folder.split_no')) ?></label>
+                            <label class="lbl"><?= Security::e($L->t('setup3.scan_mode_lbl')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0;cursor:pointer;"><input type="radio" name="s3_scan" value="files" checked> <?= Security::e($L->t('setup3.scan_files_only')) ?></label>
+                            <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;margin:6px 0 14px;cursor:pointer;"><input type="radio" name="s3_scan" value="full"> <?= Security::e($L->t('setup3.scan_full')) ?></label>
+                            <button type="button" id="s3-start" class="btn btn-success" style="width:100%;padding:12px;"><i class="fa-solid fa-magnifying-glass-chart"></i> <?= Security::e($L->t('setup3.start_btn')) ?></button>
+                        </div>
+                        <div id="s3-progress" class="box" style="display:none;border-color:#38bdf8;">
+                            <div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;"><span id="s3-prog-lbl"><i class="fa-solid fa-spinner fa-spin"></i> <?= Security::e($L->t('auto.progress_title')) ?></span><span id="s3-prog-pct">0%</span></div>
+                            <div class="track"><div id="s3-prog-fill" class="fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <script>
+        const WEBROOT_PATH = <?= json_encode(PROJECTS_ROOT) ?>;
+        const TOUR_URL = <?= json_encode($tourUrl) ?>;
+        const S3_T = <?= json_encode(['sub' => $L->t('folder.sub_count'), 'empty' => $L->t('folder.no_subs'), 'prog' => $L->t('auto.progress_item')], JSON_UNESCAPED_UNICODE) ?>;
+        $.ajaxSetup({ headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content') } });
+        let curDir = '', parentDir = '';
+        function loadDir(p) {
+            $('#s3-dirs').html('<div style="padding:14px;text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i></div>');
+            $.getJSON('index.php?action=browse_server_dirs&path=' + encodeURIComponent(p || ''), res => {
+                if (!res.success) return alert(res.error);
+                curDir = res.current; parentDir = res.parent;
+                $('#s3-cur-path').val(curDir);
+                $('#s3-up').prop('disabled', !parentDir);
+                $('#s3-drives').html((res.drives || []).map(d => $('<button type="button" class="btn btn-sm"></button>').text(d).attr('data-d', d).prop('outerHTML')).join(''));
+                const $list = $('#s3-dirs').empty();
+                (res.dirs || []).forEach(d => {
+                    const $row = $('<div class="dir-row"></div>');
+                    $row.append($('<span></span>').append('<i class="fa-solid fa-folder" style="color:#fbbf24;margin-right:7px;"></i>').append($('<strong></strong>').text(d.name)));
+                    $row.append($('<small style="color:#94a3b8;"></small>').text(d.sub_count + ' ' + S3_T.sub));
+                    $row.on('click', () => loadDir(d.path));
+                    $list.append($row);
+                });
+                if (!(res.dirs || []).length) $list.html('<div style="padding:12px;color:#94a3b8;font-size:.8rem;">' + S3_T.empty + '</div>');
+            });
+        }
+        $('#s3-drives').on('click', 'button', function() { loadDir($(this).data('d')); });
+        $('#s3-up').on('click', () => { if (parentDir) loadDir(parentDir); });
+        $('#s3-use-webroot').on('click', () => loadDir(WEBROOT_PATH));
+        $('#s3-start').on('click', async function() {
+            $(this).prop('disabled', true);
+            const ro = $('input[name="s3_ro"]:checked').val(), split = $('input[name="s3_split"]:checked').val(), scanMode = $('input[name="s3_scan"]:checked').val();
+            const res = await $.post('index.php?action=register_folder', { folder_path: curDir, read_only: ro, split_subfolders: split });
+            if (!res.success) { $(this).prop('disabled', false); return alert(res.error); }
+            const added = res.added || [];
+            if (added.length) {
+                $('#s3-progress').show();
+                const ep = scanMode === 'full' ? 'index.php?action=autoexplore_project' : 'index.php?action=index_project_files_only';
+                for (let i = 0; i < added.length; i++) {
+                    const pct = Math.round(((i + 1) / added.length) * 100);
+                    $('#s3-prog-lbl').text(S3_T.prog.replace('{cur}', i + 1).replace('{total}', added.length).replace('{name}', added[i]));
+                    $('#s3-prog-pct').text(pct + '%'); $('#s3-prog-fill').css('width', pct + '%');
+                    try { await $.post(ep, { project: added[i] }); } catch (e) {}
+                }
+            }
+            window.location.href = TOUR_URL;
+        });
+        loadDir(WEBROOT_PATH);
         </script>
         </body>
         </html>

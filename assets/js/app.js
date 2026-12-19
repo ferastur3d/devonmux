@@ -125,11 +125,14 @@ const App = {
             $('.stab-pane').hide();
             $('#stab-' + st).show();
             if (st === 'users') App.loadUsersTab();
+            if (st === 'api') App.loadApiTokensTab();
         });
 
         IDE.init();
 
-        if (!App.projectsList.length && window.IS_ADMIN) {
+        if (window.START_GUIDED_TOUR) {
+            setTimeout(() => GuidedTour.start(), 350);
+        } else if (!App.projectsList.length && window.IS_ADMIN) {
             App.modalAddFolder();
         } else if (window.NEEDS_AUTOEXPLORE) {
             App.runAutoExploreAll();
@@ -416,6 +419,7 @@ const App = {
                     '<td>' + esc(r.due_date || '-') + '</td>' +
                     '<td><span class="pill st-' + esc(r.status) + '">' + esc(t('status.' + r.status)) + '</span></td>' +
                     '<td style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                        '<button class="btn btn-primary btn-sm js-task-exec-ai" data-id="' + esc(r.id) + '" data-project="' + esc(proj) + '" title="' + esc(t('btn.exec_task_ai_tip')) + '"><i class="fa-solid fa-robot"></i> ' + esc(t('btn.exec_task_ai')) + '</button>' +
                         '<button class="btn btn-success btn-sm js-task-done" data-id="' + esc(r.id) + '" title="' + esc(t('btn.done_tip')) + '"><i class="fa-solid fa-check"></i></button>' +
                         '<button class="btn btn-sm js-task-edit" data-task="' + esc(JSON.stringify(r)) + '" title="' + esc(t('btn.edit_tip')) + '"><i class="fa-solid fa-pen"></i></button>' +
                         '<button class="btn btn-danger btn-sm js-task-del" data-id="' + esc(r.id) + '" title="' + esc(t('btn.delete_tip')) + '"><i class="fa-solid fa-trash"></i></button>' +
@@ -611,6 +615,7 @@ const App = {
             $.post('index.php?action=update_task_status', { id: $(this).data('id'), status: 'done' }, res => { if (res.success) { toast(res.message); App.loadFichaTab('tasks'); } else toast(res.error, 'error'); });
         });
         $wrap.on('click.tabact', '.js-task-edit', function() { App.modalTask(App.currentFichaProject, JSON.parse($(this).attr('data-task'))); });
+        $wrap.on('click.tabact', '.js-task-exec-ai', function() { App.executeTaskWithAI($(this).data('project'), $(this).data('id'), $(this)); });
         $wrap.on('click.tabact', '.js-task-del', function() {
             const id = $(this).data('id');
             dmConfirm(t('btn.confirm'), t('modal.confirm_delete'), () => {
@@ -695,6 +700,41 @@ const App = {
             App.goView('ide');
             Copilot.open();
             Copilot.send('Perform a deep security and bug audit on this project. Classify errors by urgency/criticality and propose <<<PATCH>>> fixes.');
+        });
+    },
+
+    executeTaskWithAI(proj, taskId, $btn) {
+        if (!proj || !taskId) return;
+        if ($btn) $btn.prop('disabled', true);
+        toast(t('task.ai_running'));
+        $.ajax({
+            url: 'index.php?action=execute_task_ai',
+            method: 'POST',
+            dataType: 'json',
+            timeout: 260000,
+            data: { project: proj, id: taskId }
+        })
+        .done(res => {
+            if ($btn) $btn.prop('disabled', false);
+            if (!res || !res.success) return toast((res && res.error) || t('msg.error_generic'), 'error');
+            if (res.counts) App.updateFichaBadges(res.counts);
+            if ($('#project-ficha-panel').is(':visible') && App.currentFichaTab === 'tasks') App.loadFichaTab('tasks');
+            if (IDE.project === proj) IDE.refreshFiles();
+            const files = res.applied_files || [];
+            let listHtml = '';
+            if (files.length) {
+                listHtml = '<ul style="margin:10px 0 0 18px;font-size:0.84rem;">' + files.map(f => '<li><strong>' + esc(f.file) + '</strong> (' + esc(f.edits) + ' patch) · <small style="color:var(--primary)">Backup: ' + esc(f.backup) + '</small></li>').join('') + '</ul>';
+            } else {
+                listHtml = '<p style="color:var(--text-dim);margin-top:8px;">' + esc(t('task.ai_no_changes')) + '</p>';
+            }
+            $('#modal-card').removeClass('modal-wide');
+            $('#modal-title').html('<i class="fa-solid fa-robot" style="color:var(--primary)"></i> ' + esc(t('task.ai_result_title')));
+            $('#modal-body').html('<p style="font-size:0.78rem;color:var(--primary);margin-bottom:6px;">' + esc(res.used_model || '') + '</p><p style="font-size:0.9rem;line-height:1.45;">' + esc(res.summary || '') + '</p>' + listHtml + '<div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-primary" onclick="closeModal()">OK</button></div>');
+            $('#modal-box').css('display', 'flex');
+        })
+        .fail((xhr) => {
+            if ($btn) $btn.prop('disabled', false);
+            toast((xhr.responseJSON && xhr.responseJSON.error) || t('msg.error_generic'), 'error');
         });
     },
 
@@ -1157,6 +1197,65 @@ const App = {
         document.documentElement.setAttribute('data-theme', theme);
         if (IDE.editor) IDE.editor.setOption('theme', theme === 'light' ? 'eclipse' : 'dracula');
         $.post('index.php?action=set_theme', { theme });
+    },
+
+    openSectionHelp() {
+        const activeView = $('.view-pane.active').attr('id')?.replace('view-', '') || 'dashboard';
+        const map = {
+            dashboard: [t('tour.step_dash_t'), t('tour.step_dash_d')],
+            projects:  [t('tour.step_proj_t'), t('tour.step_proj_d')],
+            auditor:   [t('tour.step_audit_t'), t('tour.step_audit_d')],
+            ide:       [t('tour.step_ide_t'), t('tour.step_ide_d') + '<br><br><code>' + esc(t('help.shortcuts')) + '</code>'],
+            agents:    [t('tour.step_agents_t'), t('tour.step_agents_d')],
+            settings:  [t('tour.step_set_t'), t('tour.step_set_d')]
+        };
+        const info = map[activeView] || map.dashboard;
+        $('#modal-card').removeClass('modal-wide');
+        $('#modal-title').html('<i class="fa-solid fa-circle-question" style="color:var(--primary)"></i> ' + esc(t('help.modal_title')) + ': ' + esc(info[0]));
+        $('#modal-body').html(
+            '<p style="font-size:0.9rem;line-height:1.55;margin-bottom:14px;">' + info[1] + '</p>' +
+            '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
+            '  <button type="button" class="btn btn-success" onclick="closeModal();VoiceCopilot.toggle(true);"><i class="fa-solid fa-microphone"></i> ' + esc(t('voice.btn_start')) + '</button>' +
+            '  <button type="button" class="btn btn-primary" onclick="closeModal();GuidedTour.start();"><i class="fa-solid fa-route"></i> ' + esc(t('help.replay_tour')) + '</button>' +
+            '</div>'
+        );
+        $('#modal-box').css('display', 'flex');
+    },
+
+    loadApiTokensTab() {
+        const bridgeUrl = window.location.origin + window.location.pathname + '?action=ai_bridge';
+        $('#api-bridge-url').text(bridgeUrl);
+        $.getJSON('index.php?action=get_api_tokens', res => {
+            if (!res.success) return;
+            const rows = res.tokens || [];
+            if (!rows.length) { $('#api-tokens-list').html('<p style="color:var(--text-dim);font-size:0.84rem;">-</p>'); return; }
+            let h = '<table class="display" style="width:100%;border-collapse:collapse;"><thead><tr><th style="text-align:left;padding:8px;">Nombre</th><th style="text-align:left;padding:8px;">Prefijo</th><th style="text-align:left;padding:8px;">Último uso</th><th style="text-align:left;padding:8px;">Acciones</th></tr></thead><tbody>';
+            rows.forEach(tk => {
+                h += '<tr style="border-top:1px solid var(--border);"><td style="padding:8px;"><strong>' + esc(tk.name) + '</strong></td><td style="padding:8px;"><code>' + esc(tk.token_prefix) + '</code></td><td style="padding:8px;">' + esc(tk.last_used_at || '-') + '</td><td style="padding:8px;"><button class="btn btn-danger btn-sm js-del-tok" data-id="' + esc(tk.id) + '"><i class="fa-solid fa-trash"></i></button></td></tr>';
+            });
+            h += '</tbody></table>';
+            $('#api-tokens-list').html(h);
+            $('#api-tokens-list .js-del-tok').on('click', function() {
+                const id = $(this).data('id');
+                $.post('index.php?action=delete_api_token', { id }, r => { if (r.success) { toast(r.message); App.loadApiTokensTab(); } });
+            });
+        });
+    },
+
+    createApiToken() {
+        const name = $('#api-token-name').val().trim() || 'AI Agent';
+        $.post('index.php?action=create_api_token', { name }, res => {
+            if (!res.success) return toast(res.error, 'error');
+            $('#api-token-name').val('');
+            $('#api-token-revealed').show().html('<strong>' + esc(t('set.api_token_once')) + '</strong><br><code style="font-size:0.9rem;user-select:all;">' + esc(res.token) + '</code>');
+            App.loadApiTokensTab();
+        });
+    },
+
+    copyExternalAiPrompt() {
+        const bridgeUrl = window.location.origin + window.location.pathname + '?action=ai_bridge';
+        const promptTxt = "Puedes operar mis proyectos usando la API DevonMux Bridge en:\nURL: " + bridgeUrl + "\nHeader: Authorization: Bearer <TU_TOKEN_DMX>\nEmpieza llamando a GET " + bridgeUrl + "&op=capabilities para descubrir todas las operaciones disponibles (list_projects, list_files, read_file, search_text, run_audit, propose_ghost, apply_patch).";
+        navigator.clipboard?.writeText(promptTxt).then(() => toast(t('msg.saved'))).catch(() => alert(promptTxt));
     }
 };
 
@@ -1255,6 +1354,7 @@ const IDE = {
             $('.js-ide-proj').removeClass('active').filter((_, el) => $(el).data('project') === proj).addClass('active');
             const found = App.projectsList.find(x => x.name === proj);
             $('#ide-active-proj-label').text(found ? (found.label || found.name) : proj);
+            if ($('#ide-ficha-proj-select').length) $('#ide-ficha-proj-select').val(proj);
             IDE.applyProjectWriteState(proj);
             IDE.refreshFiles(() => {
                 if (typeof cb === 'function') cb();
@@ -1278,13 +1378,19 @@ const IDE = {
                     .toggleClass('active', IDE.selectedDir === d)
                     .attr('data-dir', d)
                     .append($('<span></span>').append($('<i class="fa-solid fa-folder" style="margin-right:6px;"></i>')).append(document.createTextNode(d + '/')));
+                const $delBtn = $('<button type="button" class="btn btn-danger btn-sm ide-write-btn" style="padding:2px 6px;min-height:22px;"><i class="fa-solid fa-trash"></i></button>')
+                    .prop('disabled', !IDE.canEdit)
+                    .on('click', ev => { ev.stopPropagation(); IDE.promptDeleteFolder(d); });
+                $dir.append($delBtn);
                 $dir.on('click', () => {
                     IDE.selectedDir = (IDE.selectedDir === d) ? '' : d;
                     $('#ide-file-list .ide-dir-item').removeClass('active');
                     if (IDE.selectedDir) $dir.addClass('active');
+                    $('#ide-del-folder-btn').prop('disabled', !IDE.canEdit || !IDE.selectedDir);
                 });
                 $list.append($dir);
             });
+            $('#ide-del-folder-btn').prop('disabled', !IDE.canEdit || !IDE.selectedDir);
             (res.files || []).forEach(f => {
                 const $el = $('<div class="ide-item"></div>')
                     .toggleClass('ghost', !!f.is_ghost)
@@ -1492,6 +1598,18 @@ const IDE = {
         $('#ide-wrap-btn').toggleClass('active', cur);
     },
 
+    openSelectedFicha() {
+        const proj = ($('#ide-ficha-proj-select').length ? $('#ide-ficha-proj-select').val() : '') || IDE.project || (App.projectsList[0]?.name || '');
+        if (!proj) return;
+        App.goView('projects');
+        App.openFicha(proj);
+    },
+
+    copyActiveFilePath() {
+        if (!IDE.file) return;
+        navigator.clipboard?.writeText(IDE.file).then(() => toast(IDE.file)).catch(() => toast(IDE.file));
+    },
+
     saveActive() {
         if (!IDE.project || !IDE.file || !IDE.editor) return;
         if (!IDE.canEdit) return toast(t('msg.readonly_blocked'), 'error');
@@ -1526,6 +1644,36 @@ const IDE = {
             $.post('index.php?action=create_folder', { project: IDE.project, folder }, res => {
                 if (res.success) { toast(res.message); IDE.selectedDir = res.folder; IDE.refreshFiles(); }
                 else toast(res.error, 'error');
+            });
+        });
+    },
+
+    promptDeleteSelectedFolder() {
+        if (!IDE.selectedDir) return;
+        IDE.promptDeleteFolder(IDE.selectedDir);
+    },
+
+    promptDeleteFolder(folder) {
+        if (!IDE.project || !folder) return;
+        if (!IDE.canEdit) return toast(t('msg.readonly_blocked'), 'error');
+        dmConfirm(t('folder.delete_btn'), t('folder.del_confirm_1', { folder, project: IDE.project }), () => {
+            $.post('index.php?action=delete_folder', { project: IDE.project, folder, confirm_step: 1 }, res => {
+                if (!res.success) return toast(res.error, 'error');
+                if (res.needs_double_confirm) {
+                    const msg = t('folder.del_double_msg', { folder: res.folder, files: res.files_count, dirs: res.dirs_count, name: res.folder_name });
+                    dmPrompt(t('folder.del_double_title'), msg, '', typed => {
+                        $.post('index.php?action=delete_folder', { project: IDE.project, folder: res.folder, confirm_step: 2, confirm_name: typed }, r2 => {
+                            if (!r2.success) return toast(r2.error, 'error');
+                            if (IDE.selectedDir === res.folder) IDE.selectedDir = '';
+                            toast(r2.message);
+                            IDE.refreshFiles();
+                        });
+                    });
+                    return;
+                }
+                if (IDE.selectedDir === folder) IDE.selectedDir = '';
+                toast(res.message);
+                IDE.refreshFiles();
             });
         });
     },
@@ -1626,8 +1774,15 @@ const IDE = {
 };
 
 const Copilot = {
+    pendingXhr: null,
     open() { $('#ai-dock').css('display', 'flex'); Copilot.loadHistory(); },
     toggle() { $('#ai-dock').is(':visible') ? $('#ai-dock').hide() : Copilot.open(); },
+    abortPending() {
+        if (Copilot.pendingXhr && Copilot.pendingXhr.readyState !== 4) {
+            Copilot.pendingXhr.abort();
+            Copilot.pendingXhr = null;
+        }
+    },
     trace(msg) {
         const $tr = $('#copilot-trace');
         const ts = new Date().toLocaleTimeString();
@@ -1642,18 +1797,21 @@ const Copilot = {
             res.messages.forEach(m => Copilot.appendBubble(m.sender, m.message));
         });
     },
-    send(overridePrompt) {
+    send(overridePrompt, opts = {}) {
         const $inp = $('#copilot-input'), txt = overridePrompt || $inp.val().trim();
-        if (!txt) return; if (!overridePrompt) $inp.val('');
+        if (!txt) return;
+        if (!overridePrompt) $inp.val('');
+        Copilot.abortPending();
         Copilot.appendBubble('user', txt);
         const $th = $('<div class="bubble assistant"><i class="fa-solid fa-spinner fa-spin"></i> ' + esc(t('ide.copilot_thinking')) + '</div>');
         $('#copilot-stream').append($th).scrollTop(999999);
 
         const inFicha = $('#project-ficha-panel').is(':visible') && !$('#view-ide').hasClass('active');
-        const targetProj = inFicha ? App.currentFichaProject : IDE.project;
+        const targetProj = inFicha ? App.currentFichaProject : (IDE.project || (App.projectsList[0]?.name || ''));
         const targetFile = inFicha ? '' : IDE.file;
         const targetCode = inFicha ? '' : (IDE.editor ? IDE.editor.getValue() : '');
         const selModel = $('#ide-model-select').val();
+        const isVoice = !!opts.fromVoice || VoiceCopilot.active;
 
         Copilot.trace('POST chat_ai -> project=' + targetProj + ', model=' + selModel);
         const slowTimer = setTimeout(() => {
@@ -1661,7 +1819,7 @@ const Copilot = {
             $th.html('<i class="fa-solid fa-spinner fa-spin"></i> ' + esc(t('ide.copilot_slow')));
         }, 45000);
 
-        $.ajax({
+        Copilot.pendingXhr = $.ajax({
             url: 'index.php?action=chat_ai',
             method: 'POST',
             dataType: 'json',
@@ -1672,25 +1830,31 @@ const Copilot = {
                 active_file: targetFile,
                 model: selModel,
                 skill_id: $('#copilot-skill-select').val(),
-                code_context: targetCode
+                code_context: targetCode,
+                voice_mode: isVoice ? 1 : 0
             }
         })
         .done(res => {
             clearTimeout(slowTimer);
+            Copilot.pendingXhr = null;
             $th.remove();
             if (!res || !res.success) {
                 const errMsg = (res && res.error) || t('msg.error_generic');
                 Copilot.trace('Error: ' + errMsg);
                 Copilot.appendBubble('assistant', 'Error: ' + errMsg);
+                if (isVoice) VoiceCopilot.speak(errMsg);
                 return;
             }
             Copilot.trace('OK (' + (res.elapsed_sec ?? '?') + 's) -> ' + (res.used_model || 'auto'));
-            Copilot.appendBubble('assistant', res.response, res.patches, res.ghosts, res.requested_files, res.used_model, targetProj);
+            Copilot.appendBubble('assistant', res.response, res.patches, res.ghosts, res.requested_files, res.used_model, targetProj, res.searches, res.proposed_tasks);
             if (res.ghosts && res.ghosts.length) IDE.refreshFiles();
+            if (isVoice && res.response) VoiceCopilot.speak(res.response);
         })
         .fail((xhr, status, error) => {
             clearTimeout(slowTimer);
+            Copilot.pendingXhr = null;
             $th.remove();
+            if (status === 'abort') return;
             let message = t('msg.error_generic');
             if (status === 'timeout') message = 'Timeout (260s): el modelo no respondió dentro del límite.';
             else if (xhr.responseJSON && xhr.responseJSON.error) message = xhr.responseJSON.error;
@@ -1700,7 +1864,7 @@ const Copilot = {
             Copilot.appendBubble('assistant', 'Error: ' + message);
         });
     },
-    appendBubble(sender, text, patches, ghosts, requested, usedModel, targetProj) {
+    appendBubble(sender, text, patches, ghosts, requested, usedModel, targetProj, searches, proposedTasks) {
         const proj = targetProj || IDE.project;
         const $b = $('<div class="bubble ' + sender + '"></div>');
         if (usedModel) $b.append($('<div style="font-size:0.68rem; color:var(--primary); margin-bottom:4px;"></div>').text(usedModel));
@@ -1710,6 +1874,26 @@ const Copilot = {
                 const $btn = $('<button class="btn btn-warning btn-sm" style="margin-top:6px;"><i class="fa-solid fa-share-from-square"></i> ' + esc(t('ide.send_file_btn')) + ': ' + esc(rf) + '</button>');
                 $btn.on('click', () => $.post('index.php?action=load_file', { project: proj, file: rf }, r => r.success ? Copilot.send('File ' + rf + ":\n" + r.content) : toast(r.error, 'error')));
                 $b.append($('<div style="margin-top:6px;"></div>').text(t('ide.request_file_msg') + ' ' + rf)).append($btn);
+            });
+        }
+        if (searches && searches.length) {
+            searches.forEach(q => {
+                const $btn = $('<button class="btn btn-sm" style="margin-top:6px;margin-right:4px;"><i class="fa-solid fa-magnifying-glass"></i> ' + esc(t('ide.search_tool_btn')) + ': ' + esc(q) + '</button>');
+                $btn.on('click', () => $.post('index.php?action=search_project_text', { project: proj, query: q }, r => {
+                    if (!r.success) return toast(r.error, 'error');
+                    const txt = (r.matches || []).slice(0, 20).map(m => m.file + ':' + m.line + ' -> ' + m.snippet).join('\n') || '0 matches';
+                    Copilot.send('Search results for "' + q + '":\n' + txt);
+                }));
+                $b.append($btn);
+            });
+        }
+        if (proposedTasks && proposedTasks.length) {
+            proposedTasks.forEach(tk => {
+                const $btn = $('<button class="btn btn-warning btn-sm" style="margin-top:6px;display:block;"><i class="fa-solid fa-list-check"></i> ' + esc(t('ide.create_task_tool_btn')) + ': ' + esc(tk.title) + '</button>');
+                $btn.on('click', () => $.post('index.php?action=save_task', { project: proj, title: tk.title, priority: tk.priority, description: tk.description, task_type: 'improve', status: 'pending' }, r => {
+                    if (r.success) { toast(r.message); $btn.prop('disabled', true); }
+                }));
+                $b.append($btn);
             });
         }
         if (ghosts && ghosts.length) {
@@ -1725,6 +1909,213 @@ const Copilot = {
             $b.append($btn);
         }
         $('#copilot-stream').append($b).scrollTop(999999);
+    }
+};
+
+const VoiceCopilot = {
+    active: false,
+    isSpeaking: false,
+    recognition: null,
+    micStream: null,
+    audioCtx: null,
+    analyser: null,
+    vadRaf: null,
+    speechSessionId: 0,
+    currentSpokenNorm: '',
+    lastFinalAt: 0,
+    lastFinalText: '',
+
+    async toggle(forceOn = null) {
+        const next = (forceOn !== null) ? !!forceOn : !VoiceCopilot.active;
+        if (next === VoiceCopilot.active) return;
+        if (next) await VoiceCopilot.start();
+        else VoiceCopilot.stop();
+    },
+
+    async start() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return toast(t('voice.not_supported'), 'error');
+        Copilot.open();
+        try {
+            if (!VoiceCopilot.micStream) {
+                VoiceCopilot.micStream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                });
+                VoiceCopilot.setupVadMonitor(VoiceCopilot.micStream);
+            }
+        } catch (e) {
+            return toast(t('voice.mic_denied'), 'error');
+        }
+        VoiceCopilot.active = true;
+        VoiceCopilot.updateUI('listening');
+        const rec = new SR();
+        rec.lang = (window.LANG_CODE === 'en') ? 'en-US' : 'es-ES';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.onspeechstart = () => {
+            if (VoiceCopilot.isSpeaking && $('#voice-bargein-chk').is(':checked')) VoiceCopilot.interruptAI(false);
+        };
+        rec.onresult = (event) => {
+            let finalChunk = '', interimChunk = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const tr = (event.results[i][0]?.transcript || '').trim();
+                if (!tr) continue;
+                if (event.results[i].isFinal) finalChunk += ' ' + tr;
+                else interimChunk += ' ' + tr;
+            }
+            interimChunk = interimChunk.trim(); finalChunk = finalChunk.trim();
+            if (interimChunk.length >= 3 && VoiceCopilot.isSpeaking && $('#voice-bargein-chk').is(':checked')) {
+                const normI = interimChunk.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+                if (!(normI.length < 22 && VoiceCopilot.currentSpokenNorm.includes(normI))) VoiceCopilot.interruptAI(false);
+            }
+            if (finalChunk) {
+                const now = Date.now();
+                const normF = finalChunk.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+                if (!normF) return;
+                if (VoiceCopilot.isSpeaking && normF.length < 24 && VoiceCopilot.currentSpokenNorm.includes(normF)) return;
+                if (normF === VoiceCopilot.lastFinalText && (now - VoiceCopilot.lastFinalAt) < 1500) return;
+                VoiceCopilot.lastFinalText = normF; VoiceCopilot.lastFinalAt = now;
+                if (VoiceCopilot.isSpeaking) VoiceCopilot.interruptAI(false);
+                Copilot.send(finalChunk, { fromVoice: true });
+            }
+        };
+        rec.onerror = (ev) => {
+            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast(t('voice.mic_denied'), 'error'); VoiceCopilot.stop(); }
+        };
+        rec.onend = () => {
+            if (VoiceCopilot.active) setTimeout(() => { if (VoiceCopilot.active) try { rec.start(); } catch (e) {} }, 160);
+        };
+        VoiceCopilot.recognition = rec;
+        try { rec.start(); } catch (e) {}
+    },
+
+    stop() {
+        VoiceCopilot.active = false;
+        VoiceCopilot.interruptAI(false);
+        if (VoiceCopilot.recognition) {
+            try { VoiceCopilot.recognition.onend = null; VoiceCopilot.recognition.stop(); } catch (e) {}
+            VoiceCopilot.recognition = null;
+        }
+        if (VoiceCopilot.vadRaf) { cancelAnimationFrame(VoiceCopilot.vadRaf); VoiceCopilot.vadRaf = null; }
+        if (VoiceCopilot.micStream) { VoiceCopilot.micStream.getTracks().forEach(tr => tr.stop()); VoiceCopilot.micStream = null; }
+        if (VoiceCopilot.audioCtx) { try { VoiceCopilot.audioCtx.close(); } catch (e) {} VoiceCopilot.audioCtx = null; }
+        VoiceCopilot.updateUI('idle');
+    },
+
+    setupVadMonitor(stream) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC(), src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
+        analyser.fftSize = 512; src.connect(analyser);
+        VoiceCopilot.audioCtx = ctx; VoiceCopilot.analyser = analyser;
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        let loudFrames = 0;
+        const tick = () => {
+            if (!VoiceCopilot.active) return;
+            analyser.getByteFrequencyData(data);
+            let sum = 0;
+            for (let i = 2; i < 40; i++) sum += data[i];
+            const avg = sum / 38;
+            if (VoiceCopilot.isSpeaking && $('#voice-bargein-chk').is(':checked') && avg > 48) {
+                if (++loudFrames >= 8) { loudFrames = 0; VoiceCopilot.interruptAI(false); }
+            } else loudFrames = Math.max(0, loudFrames - 1);
+            VoiceCopilot.vadRaf = requestAnimationFrame(tick);
+        };
+        VoiceCopilot.vadRaf = requestAnimationFrame(tick);
+    },
+
+    interruptAI(abortHttp = false) {
+        VoiceCopilot.speechSessionId++;
+        VoiceCopilot.isSpeaking = false;
+        VoiceCopilot.currentSpokenNorm = '';
+        if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) {}
+        if (abortHttp) Copilot.abortPending();
+        if (VoiceCopilot.active) {
+            VoiceCopilot.updateUI('interrupted');
+            setTimeout(() => { if (VoiceCopilot.active && !VoiceCopilot.isSpeaking) VoiceCopilot.updateUI('listening'); }, 900);
+        } else VoiceCopilot.updateUI('idle');
+    },
+
+    speak(rawText) {
+        if (!window.speechSynthesis) return;
+        const clean = String(rawText || '').replace(/https?:\/\/\S+/g, '').replace(/[<>{}[\]`*_#]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!clean) return;
+        window.speechSynthesis.cancel();
+        const sid = ++VoiceCopilot.speechSessionId;
+        VoiceCopilot.currentSpokenNorm = clean.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ');
+        const chunks = clean.match(/[^.!?;]+[.!?;]?/g) || [clean];
+        let idx = 0;
+        VoiceCopilot.isSpeaking = true; VoiceCopilot.updateUI('speaking');
+        const nextChunk = () => {
+            if (sid !== VoiceCopilot.speechSessionId || idx >= chunks.length) {
+                if (sid === VoiceCopilot.speechSessionId) { VoiceCopilot.isSpeaking = false; VoiceCopilot.updateUI(VoiceCopilot.active ? 'listening' : 'idle'); }
+                return;
+            }
+            const part = chunks[idx++].trim();
+            if (!part) return nextChunk();
+            const utt = new SpeechSynthesisUtterance(part);
+            utt.lang = (window.LANG_CODE === 'en') ? 'en-US' : 'es-ES';
+            utt.rate = 1.05; utt.onend = nextChunk; utt.onerror = nextChunk;
+            window.speechSynthesis.speak(utt);
+        };
+        nextChunk();
+    },
+
+    updateUI(state) {
+        const isOn = VoiceCopilot.active;
+        $('#topbar-voice-btn, #copilot-voice-toggle, #copilot-mic-btn').toggleClass('voice-active-btn', isOn);
+        $('#voice-status-bar').toggle(isOn || VoiceCopilot.isSpeaking);
+        $('#copilot-voice-stop-tts').toggle(VoiceCopilot.isSpeaking);
+        $('#voice-status-bar').removeClass('speaking interrupted');
+        if (state === 'speaking') {
+            $('#voice-status-bar').addClass('speaking');
+            $('#voice-status-text').html('<i class="fa-solid fa-volume-high"></i> ' + esc(t('voice.status_speaking')));
+        } else if (state === 'interrupted') {
+            $('#voice-status-bar').addClass('interrupted');
+            $('#voice-status-text').html('<i class="fa-solid fa-bolt"></i> ' + esc(t('voice.status_interrupted')));
+        } else if (isOn) {
+            $('#voice-status-text').html('<i class="fa-solid fa-microphone-lines"></i> ' + esc(t('voice.status_listening')));
+        } else {
+            $('#voice-status-text').html(esc(t('voice.status_idle')));
+        }
+    }
+};
+
+const GuidedTour = {
+    idx: 0,
+    steps: [
+        { selector: '.nav-btn[data-view="dashboard"]', view: 'dashboard', titleKey: 'tour.step_dash_t', descKey: 'tour.step_dash_d', voiceOffer: true },
+        { selector: '.nav-btn[data-view="projects"]',  view: 'projects',  titleKey: 'tour.step_proj_t', descKey: 'tour.step_proj_d' },
+        { selector: '.nav-btn[data-view="auditor"]',   view: 'auditor',   titleKey: 'tour.step_audit_t', descKey: 'tour.step_audit_d' },
+        { selector: '.nav-btn[data-view="ide"]',       view: 'ide',       titleKey: 'tour.step_ide_t',  descKey: 'tour.step_ide_d' },
+        { selector: '.nav-btn[data-view="agents"]',    view: 'agents',    titleKey: 'tour.step_agents_t', descKey: 'tour.step_agents_d' },
+        { selector: '.nav-btn[data-view="settings"]',  view: 'settings',  titleKey: 'tour.step_set_t',  descKey: 'tour.step_set_d' },
+        { selector: '#topbar-voice-btn',               view: 'dashboard', titleKey: 'tour.step_voice_t', descKey: 'tour.step_voice_d', voiceOffer: true }
+    ],
+    start() { GuidedTour.idx = 0; document.body.classList.add('tour-active'); $('#tour-backdrop').css('display', 'flex'); GuidedTour.render(); },
+    render() {
+        $('.tour-highlight').removeClass('tour-highlight');
+        const st = GuidedTour.steps[GuidedTour.idx];
+        if (!st) return GuidedTour.stop();
+        App.goView(st.view);
+        $(st.selector).addClass('tour-highlight');
+        $('#tour-step-badge').text((GuidedTour.idx + 1) + ' / ' + GuidedTour.steps.length);
+        $('#tour-title').text(t(st.titleKey));
+        $('#tour-desc').text(t(st.descKey));
+        $('#tour-voice-cta').toggle(!!st.voiceOffer);
+        $('#tour-prev').prop('disabled', GuidedTour.idx === 0);
+        $('#tour-next').text(GuidedTour.idx === GuidedTour.steps.length - 1 ? t('tour.finish') : t('tour.next'));
+    },
+    next() { if (GuidedTour.idx >= GuidedTour.steps.length - 1) return GuidedTour.stop(); GuidedTour.idx++; GuidedTour.render(); },
+    prev() { if (GuidedTour.idx <= 0) return; GuidedTour.idx--; GuidedTour.render(); },
+    stop() { $('.tour-highlight').removeClass('tour-highlight'); document.body.classList.remove('tour-active'); $('#tour-backdrop').hide(); },
+    async activateVoiceWelcome() {
+        GuidedTour.stop();
+        await VoiceCopilot.toggle(true);
+        const welcome = t('voice.welcome_spoken');
+        Copilot.appendBubble('assistant', welcome);
+        VoiceCopilot.speak(welcome);
     }
 };
 

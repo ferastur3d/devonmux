@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 final class EnterpriseAutoExplorer {
-    private const SKIP_DIRS = ['.git', '.svn', 'node_modules', 'vendor', '_backups'];
+    private const SKIP_DIRS = ['.git', '.svn', 'node_modules', 'vendor', '_backups', '_patch_backups'];
     private const CODE_EXT  = ['php', 'phtml', 'js', 'html', 'htm', 'css', 'ts', 'py', 'sql', 'json', 'md'];
     private const TEXT_EXT  = ['php', 'phtml', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'html', 'htm', 'css', 'scss', 'less', 'sql', 'json', 'md', 'txt', 'xml', 'svg', 'yml', 'yaml', 'ini', 'conf', 'sh', 'bat', 'ps1', 'py', 'csv', 'log'];
 
@@ -37,6 +37,57 @@ final class EnterpriseAutoExplorer {
 
     public static function isTextExtension(string $ext): bool {
         return in_array(strtolower($ext), self::TEXT_EXT, true);
+    }
+
+    public static function indexProjectFilesOnly(PDO $db, string $proj): array {
+        $info = Security::getRegisteredProject($proj);
+        if (!$info) {
+            throw new RuntimeException('Project not registered: ' . $proj);
+        }
+        $root = $info['path'];
+        $now = date('Y-m-d H:i:s');
+
+        $db->prepare("INSERT INTO project_meta (project_name, status, updated_at) VALUES (?, 'sin_terminar', ?) ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)")
+           ->execute([$proj, $now]);
+
+        $stFile = $db->prepare("
+            INSERT INTO project_files (project_name, path_hash, file_path, extension, size_bytes, line_count, file_hash, syntax_ok, issues_count, last_scanned_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?)
+            ON DUPLICATE KEY UPDATE
+                extension = VALUES(extension),
+                size_bytes = VALUES(size_bytes),
+                line_count = VALUES(line_count),
+                file_hash = VALUES(file_hash),
+                last_scanned_at = VALUES(last_scanned_at)
+        ");
+
+        $filesIndexed = 0;
+        foreach (self::collectProjectFilesIterator($proj) as $file) {
+            if (!$file->isFile() || !$file->isReadable()) continue;
+            if ($filesIndexed >= 2500) break;
+
+            $fname = strtolower($file->getFilename());
+            if (in_array($fname, ['config.php', '.env', '.env.local', '.env.production', '.htaccess', '.htpasswd', 'ai_catalog.json'], true)) continue;
+
+            $rel = ltrim(str_replace([$root, '\\'], ['', '/'], $file->getPathname()), '/');
+            $ext = strtolower($file->getExtension());
+            $size = (int)$file->getSize();
+            $pathHash = sha1($proj . '|' . $rel);
+            $lineCount = 0;
+            $fHash = $size < 1_500_000 ? (string)@sha1_file($file->getPathname()) : (string)$size;
+
+            if (self::isTextExtension($ext) && $size <= 1_500_000) {
+                $content = (string)@file_get_contents($file->getPathname());
+                if ($content !== '') {
+                    $lineCount = substr_count(str_replace(["\r\n", "\r"], "\n", $content), "\n") + 1;
+                }
+            }
+
+            $stFile->execute([$proj, $pathHash, $rel, $ext, $size, $lineCount, $fHash, $now]);
+            $filesIndexed++;
+        }
+
+        return ['project' => $proj, 'files_indexed' => $filesIndexed];
     }
 
     public static function collectProjectFilesIterator(string $proj): iterable {

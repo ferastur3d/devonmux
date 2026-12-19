@@ -28,8 +28,13 @@ final class AIConfigManager {
             @file_put_contents($this->catalogPath, json_encode($default, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
             return;
         }
-        $cur = json_decode((string)@file_get_contents($this->catalogPath), true) ?: [];
-        $changed = false;
+        $cur = json_decode((string)@file_get_contents($this->catalogPath), true);
+        if (!is_array($cur) || !is_array($cur['providers'] ?? null)) {
+            $cur = ['providers' => []];
+            $changed = true;
+        } else {
+            $changed = false;
+        }
         foreach ($default['providers'] as $k => $v) {
             if (!isset($cur['providers'][$k])) {
                 $cur['providers'][$k] = $v;

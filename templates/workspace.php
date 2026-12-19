@@ -64,6 +64,12 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
     </nav>
 
     <div style="display:flex; gap:8px; align-items:center;">
+        <button type="button" id="topbar-voice-btn" class="btn btn-sm" onclick="VoiceCopilot.toggle()" title="<?= Security::e(__('nav.voice_tip')) ?>">
+            <i class="fa-solid fa-microphone"></i> <span><?= Security::e(__('nav.voice')) ?></span>
+        </button>
+        <button type="button" class="btn btn-sm" onclick="App.openSectionHelp()" title="<?= Security::e(__('nav.help_tip')) ?>">
+            <i class="fa-solid fa-circle-question"></i> <span><?= Security::e(__('nav.help')) ?></span>
+        </button>
         <select id="top-lang-switch" class="inp" style="width:auto; padding:6px 10px;" title="<?= Security::e(__('nav.lang_tip')) ?>" onchange="window.location.href='?lang='+encodeURIComponent(this.value)">
             <?php foreach ($availLangs as $al): ?>
                 <option value="<?= Security::e($al['code']) ?>" <?= $al['code'] === $L->code ? 'selected' : '' ?>><?= Security::e($al['name']) ?></option>
@@ -282,6 +288,9 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
                         <button class="btn btn-sm ide-write-btn" onclick="IDE.promptNewFolder()" title="<?= Security::e(__('ide.new_folder_tip')) ?>">
                             <i class="fa-solid fa-folder-plus"></i> <?= Security::e(__('ide.new_folder')) ?>
                         </button>
+                        <button class="btn btn-danger btn-sm ide-write-btn" id="ide-del-folder-btn" onclick="IDE.promptDeleteSelectedFolder()" title="<?= Security::e(__('folder.delete_tip')) ?>" disabled>
+                            <i class="fa-solid fa-folder-minus"></i>
+                        </button>
                         <button class="btn btn-primary btn-sm ide-write-btn" onclick="IDE.promptNewFile()" title="<?= Security::e(__('ide.new_file_tip')) ?>">
                             <i class="fa-solid fa-file-circle-plus"></i> <?= Security::e(__('ide.new_file')) ?>
                         </button>
@@ -301,14 +310,28 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
                 </div>
 
                 <div class="editor-toolbar">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span style="font-size:0.82rem; color:var(--text-dim);"><?= Security::e(__('ide.active_file')) ?> <strong id="ide-current-file" style="color:var(--text)"><?= Security::e($activeFile) ?></strong></span>
+                        <button type="button" class="btn btn-sm" onclick="IDE.copyActiveFilePath()" title="<?= Security::e(__('ide.copy_path_tip')) ?>"><i class="fa-solid fa-copy"></i></button>
                         <span id="ide-readonly-badge" class="pill sev-critical" style="display:none;"><i class="fa-solid fa-lock"></i> <?= Security::e(__('folder.readonly_badge')) ?></span>
                         <span id="ide-dirty-badge" class="pill sev-medium" style="display:none;"><?= Security::e(__('ide.dirty')) ?></span>
                         <button class="btn btn-sm ide-write-btn" onclick="IDE.renameActive()" title="<?= Security::e(__('ide.rename_tip')) ?>"><i class="fa-solid fa-i-cursor"></i> <?= Security::e(__('ide.rename')) ?></button>
                         <button class="btn btn-danger btn-sm ide-write-btn" onclick="IDE.deleteActive()" title="<?= Security::e(__('btn.delete_tip')) ?>"><i class="fa-solid fa-trash"></i></button>
+                        <?php if (count($projects) > 1): ?>
+                            <select id="ide-ficha-proj-select" class="inp" style="width:auto; max-width:160px; padding:4px 8px; font-size:0.78rem;" title="<?= Security::e(__('ide.open_ficha_tip')) ?>">
+                                <?php foreach ($projects as $p): ?>
+                                    <option value="<?= Security::e($p['name']) ?>" <?= $p['name'] === $activeProject ? 'selected' : '' ?>><?= Security::e($p['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
+                        <button type="button" class="btn btn-sm" onclick="IDE.openSelectedFicha()" title="<?= Security::e(__('ide.open_ficha_tip')) ?>"><i class="fa-solid fa-folder-open"></i> <?= Security::e(__('ide.open_ficha')) ?></button>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span class="ide-goto-inline">
+                            <input type="number" id="ide-goto-input" class="inp inp-xs" style="width:68px; min-width:68px;" min="1" placeholder="<?= Security::e(__('ide.goto_line_ph')) ?>">
+                            <button type="button" id="ide-goto-btn" class="btn btn-sm"><i class="fa-solid fa-arrow-turn-down"></i> <?= Security::e(__('ide.goto_line_btn')) ?></button>
+                            <button type="button" id="ide-wrap-btn" class="btn btn-sm toggle-btn active" title="<?= Security::e(__('ide.wrap_toggle')) ?>"><i class="fa-solid fa-align-left"></i> Wrap</button>
+                        </span>
                         <select id="ide-model-select" class="inp" style="width:auto; padding:5px 8px; font-size:0.78rem;">
                             <option value="auto">Auto (Cascade)</option>
                             <?php foreach ($chatModels as $cm): ?>
@@ -317,12 +340,12 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <input type="text" id="ide-save-note" class="inp" style="width:155px; padding:5px 8px; font-size:0.78rem;" placeholder="<?= Security::e(__('ide.note_ph')) ?>">
+                        <input type="text" id="ide-save-note" class="inp" style="width:125px; padding:5px 8px; font-size:0.78rem;" placeholder="<?= Security::e(__('ide.note_ph')) ?>">
                         <button class="btn btn-primary btn-sm ide-write-btn" onclick="IDE.saveActive()" title="<?= Security::e(__('ide.save_tip')) ?>"><i class="fa-solid fa-floppy-disk"></i> <?= Security::e(__('btn.save')) ?></button>
                     </div>
                 </div>
 
-                <!-- BARRA DE BÚSQUEDA, REEMPLAZO Y SALTO DE LÍNEA DEL IDE -->
+                <!-- BARRA DE BÚSQUEDA Y REEMPLAZO DEL IDE -->
                 <div class="editor-searchbar" id="ide-search-bar">
                     <div class="search-group">
                         <i class="fa-solid fa-magnifying-glass" style="color:var(--text-dim); font-size:0.78rem;"></i>
@@ -337,11 +360,6 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
                         <input type="text" id="ide-replace-input" class="inp inp-xs ide-write-btn" placeholder="<?= Security::e(__('ide.replace_ph')) ?>">
                         <button type="button" id="ide-replace-one" class="btn btn-sm ide-write-btn"><?= Security::e(__('ide.replace_one')) ?></button>
                         <button type="button" id="ide-replace-all" class="btn btn-sm ide-write-btn"><?= Security::e(__('ide.replace_all')) ?></button>
-                    </div>
-                    <div class="search-group">
-                        <input type="number" id="ide-goto-input" class="inp inp-xs" style="width:82px;" min="1" placeholder="<?= Security::e(__('ide.goto_line_ph')) ?>">
-                        <button type="button" id="ide-goto-btn" class="btn btn-sm"><i class="fa-solid fa-arrow-turn-down"></i> <?= Security::e(__('ide.goto_line_btn')) ?></button>
-                        <button type="button" id="ide-wrap-btn" class="btn btn-sm toggle-btn active" title="<?= Security::e(__('ide.wrap_toggle')) ?>"><i class="fa-solid fa-align-left"></i> Wrap</button>
                     </div>
                 </div>
 
@@ -413,6 +431,7 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
                 <button class="folder-tab" data-stab="models"><i class="fa-solid fa-network-wired"></i> <?= Security::e(__('set.tab_models')) ?></button>
                 <button class="folder-tab" data-stab="users"><i class="fa-solid fa-users-gear"></i> <?= Security::e(__('set.tab_users')) ?> <span class="tab-badge" id="badge-users">0</span></button>
             <?php endif; ?>
+            <button class="folder-tab" data-stab="api"><i class="fa-solid fa-plug"></i> <?= Security::e(__('set.tab_api')) ?></button>
             <button class="folder-tab <?= !$isAdmin ? 'active' : '' ?>" data-stab="langs"><i class="fa-solid fa-language"></i> <?= Security::e(__('set.tab_langs')) ?></button>
             <button class="folder-tab" data-stab="system"><i class="fa-solid fa-shield-cat"></i> <?= Security::e(__('set.tab_system')) ?></button>
         </div>
@@ -502,6 +521,22 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
             </div>
             <?php endif; ?>
 
+            <div id="stab-api" class="stab-pane" style="display:none;">
+                <h3 style="margin-bottom:6px;"><i class="fa-solid fa-plug" style="color:var(--primary)"></i> <?= Security::e(__('set.api_title')) ?></h3>
+                <p style="font-size:0.84rem; color:var(--text-dim); margin-bottom:12px;"><?= Security::e(__('set.api_desc')) ?></p>
+                <div style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:0.8rem;">
+                    <strong><?= Security::e(__('set.api_endpoint_lbl')) ?></strong>
+                    <code id="api-bridge-url"></code>
+                    <button type="button" class="btn btn-sm" style="margin-left:8px;" onclick="App.copyExternalAiPrompt()"><i class="fa-solid fa-copy"></i> <?= Security::e(__('set.api_copy_prompt')) ?></button>
+                </div>
+                <div style="display:flex; gap:8px; margin-bottom:12px;">
+                    <input type="text" id="api-token-name" class="inp" placeholder="<?= Security::e(__('set.api_name_ph')) ?>">
+                    <button type="button" class="btn btn-primary" onclick="App.createApiToken()" style="white-space:nowrap;"><i class="fa-solid fa-key"></i> <?= Security::e(__('set.api_create_btn')) ?></button>
+                </div>
+                <div id="api-token-revealed" style="display:none; background:rgba(16,185,129,0.14); border:1px solid var(--success); padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:0.82rem;"></div>
+                <div id="api-tokens-list"></div>
+            </div>
+
             <div id="stab-langs" class="stab-pane" style="<?= !$isAdmin ? '' : 'display:none;' ?>">
                 <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px;">
                     <div class="panel-card" style="margin:0;">
@@ -557,9 +592,15 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
     <div style="padding:10px 14px; background:var(--grad-hero); color:#fff; display:flex; justify-content:space-between; align-items:center;">
         <strong><i class="fa-solid fa-wand-magic-sparkles"></i> <?= Security::e(__('ide.copilot_title')) ?></strong>
         <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" id="copilot-voice-toggle" onclick="VoiceCopilot.toggle()" title="<?= Security::e(__('voice.btn_start')) ?>"><i class="fa-solid fa-microphone"></i></button>
+            <button class="btn btn-sm" id="copilot-voice-stop-tts" onclick="VoiceCopilot.interruptAI(true)" title="<?= Security::e(__('voice.mute_ai')) ?>" style="display:none;"><i class="fa-solid fa-volume-xmark"></i></button>
             <button class="btn btn-sm" onclick="$('#copilot-trace').toggle()" title="Trace"><i class="fa-solid fa-terminal"></i></button>
             <button class="btn btn-sm" onclick="Copilot.toggle()"><i class="fa-solid fa-xmark"></i></button>
         </div>
+    </div>
+    <div id="voice-status-bar" class="voice-status-bar" style="display:none;">
+        <span id="voice-status-text"><i class="fa-solid fa-wave-square"></i> <?= Security::e(__('voice.status_idle')) ?></span>
+        <label style="display:flex; align-items:center; gap:5px; font-size:0.72rem; cursor:pointer;"><input type="checkbox" id="voice-bargein-chk" checked> <?= Security::e(__('voice.barge_in')) ?></label>
     </div>
     <div id="copilot-trace" class="copilot-trace"></div>
     <div style="padding:8px 12px; background:var(--surface-2); border-bottom:1px solid var(--border); display:flex; gap:8px; align-items:center;">
@@ -573,8 +614,30 @@ $providerKeys = array_keys($catalog['providers'] ?? []);
     </div>
     <div class="chat-stream" id="copilot-stream"></div>
     <div style="padding:10px; background:var(--surface-2); border-top:1px solid var(--border); display:flex; gap:6px;">
+        <button class="btn" id="copilot-mic-btn" onclick="VoiceCopilot.toggle()" title="<?= Security::e(__('voice.btn_start')) ?>"><i class="fa-solid fa-microphone"></i></button>
         <input type="text" id="copilot-input" class="inp" placeholder="<?= Security::e(__('ide.copilot_ph')) ?>" onkeydown="if(event.key==='Enter') Copilot.send()">
         <button class="btn btn-primary" id="copilot-send-btn" onclick="Copilot.send()" title="<?= Security::e(__('ide.copilot_send_tip')) ?>"><i class="fa-solid fa-paper-plane"></i></button>
+    </div>
+</div>
+
+<div id="tour-backdrop" class="tour-backdrop" style="display:none;">
+    <div id="tour-card" class="tour-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span class="pill sev-low" id="tour-step-badge">1 / 7</span>
+            <button type="button" class="btn btn-sm" onclick="GuidedTour.stop()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <h3 id="tour-title" style="margin-bottom:8px;"></h3>
+        <p id="tour-desc" style="font-size:0.86rem; color:var(--text-dim); line-height:1.5; margin-bottom:14px;"></p>
+        <div id="tour-voice-cta" style="margin-bottom:12px; display:none;">
+            <button type="button" class="btn btn-success" style="width:100%;" onclick="GuidedTour.activateVoiceWelcome()"><i class="fa-solid fa-microphone-lines"></i> <?= Security::e(__('tour.voice_offer')) ?></button>
+        </div>
+        <div style="display:flex; justify-content:space-between; gap:8px;">
+            <button type="button" class="btn btn-sm" id="tour-prev" onclick="GuidedTour.prev()"><?= Security::e(__('tour.prev')) ?></button>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-sm" onclick="GuidedTour.stop()"><?= Security::e(__('tour.skip')) ?></button>
+                <button type="button" class="btn btn-primary btn-sm" id="tour-next" onclick="GuidedTour.next()"><?= Security::e(__('tour.next')) ?></button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -599,6 +662,8 @@ window.IS_ADMIN = <?= $isAdmin ? 'true' : 'false' ?>;
 window.ACTIVE_PROJECT_INIT = <?= json_encode($activeProject) ?>;
 window.ACTIVE_FILE_INIT = <?= json_encode($activeFile) ?>;
 window.PROVIDER_KEYS = <?= json_encode($providerKeys) ?>;
+window.START_GUIDED_TOUR = <?= !empty($startGuidedTour) ? 'true' : 'false' ?>;
+window.LANG_CODE = <?= json_encode($L->code) ?>;
 </script>
 <script src="assets/js/app.js?v=<?= (int)$jsVer ?>"></script>
 </body>

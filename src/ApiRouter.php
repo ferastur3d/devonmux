@@ -4,6 +4,15 @@ declare(strict_types=1);
 final class ApiRouter {
     public static function handle(PDO $conex, AIConfigManager $aiManager, Lang $L): never {
         $action = (string)($_GET['action'] ?? '');
+        if ($action === 'ai_bridge') {
+            $tokenUser = Security::authenticateApiToken($conex);
+            if ($tokenUser !== null) {
+                self::handleAiBridge($conex, $tokenUser);
+            }
+            Security::requireAuth();
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') Security::requireCsrf();
+            self::handleAiBridge($conex, $_SESSION['user']);
+        }
         Security::requireAuth();
         $uid  = (int)$_SESSION['user']['id'];
         $role = (string)$_SESSION['user']['role'];
@@ -140,8 +149,8 @@ final class ApiRouter {
                     jsonFail('Carpeta inválida o inaccesible.');
                 }
                 $realNorm = rtrim(str_replace('\\', '/', $real), '/');
-                $readOnly = !empty($_POST['read_only']) ? 1 : 0;
-                $splitSubs = !empty($_POST['split_subfolders']);
+                $readOnly  = ((int)($_POST['read_only'] ?? 0) === 1 || ($_POST['read_only'] ?? '') === 'true') ? 1 : 0;
+                $splitSubs = ((int)($_POST['split_subfolders'] ?? 0) === 1 || ($_POST['split_subfolders'] ?? '') === 'true');
                 $customName = trim((string)($_POST['custom_name'] ?? ''));
 
                 $toRegister = [];
@@ -200,6 +209,72 @@ final class ApiRouter {
                 $conex->prepare("DELETE FROM project_files WHERE project_name = ?")->execute([$proj]);
                 $conex->prepare("DELETE FROM user_project_access WHERE project_name = ?")->execute([$proj]);
                 jsonOk(['message' => __('folder.unregistered')]);
+
+            case 'index_project_files_only':
+                $proj = (string)($_POST['project'] ?? '');
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ide');
+                try { jsonOk(EnterpriseAutoExplorer::indexProjectFilesOnly($conex, $proj)); }
+                catch (Throwable $e) { jsonFail($e->getMessage()); }
+
+            case 'delete_folder':
+                $proj = (string)($_POST['project'] ?? '');
+                $folder = (string)($_POST['folder'] ?? '');
+                $confirmStep = (int)($_POST['confirm_step'] ?? 1);
+                $confirmName = trim((string)($_POST['confirm_name'] ?? ''));
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'edit');
+                Security::requireWritableProject($proj);
+                $res = Security::resolveSafeDir($proj, $folder);
+                if (!$res || !is_dir($res['full'])) jsonFail('Folder not found');
+                $filesCount = 0; $dirsCount = 0;
+                $itCount = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($res['full'], FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+                foreach ($itCount as $item) {
+                    if ($item->isDir()) $dirsCount++; else $filesCount++;
+                }
+                if (($filesCount > 0 || $dirsCount > 0) && $confirmStep < 2) {
+                    jsonOk(['needs_double_confirm' => true, 'folder' => $res['rel'], 'folder_name' => basename($res['rel']), 'files_count' => $filesCount, 'dirs_count' => $dirsCount]);
+                }
+                if (($filesCount > 0 || $dirsCount > 0) && $confirmName !== basename($res['rel']) && $confirmName !== $res['rel']) {
+                    jsonFail(__('folder.del_name_mismatch'));
+                }
+                $backedUp = 0;
+                if (!is_dir(BACKUPS_DIR)) @mkdir(BACKUPS_DIR, 0755, true);
+                $itDel = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($res['full'], FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($itDel as $item) {
+                    if ($item->isDir()) {
+                        @rmdir($item->getPathname());
+                    } else {
+                        $relItem = ltrim(str_replace([$res['base'], '\\'], ['', '/'], $item->getPathname()), '/');
+                        if ($backedUp < 200 && $item->getSize() <= 5_000_000) {
+                            $bak = $proj . '_' . str_replace('/', '_', $relItem) . '_DELDIR_' . date('Ymd_His') . '.bak';
+                            if (@copy($item->getPathname(), BACKUPS_DIR . '/' . $bak)) $backedUp++;
+                        }
+                        @unlink($item->getPathname());
+                    }
+                }
+                if (!@rmdir($res['full'])) jsonFail('Could not delete folder');
+                $prefixLike = str_replace(['%', '_'], ['\\%', '\\_'], str_replace(chr(92), chr(92) . chr(92), $res['rel'])) . '/%';
+                $conex->prepare("DELETE FROM project_files WHERE project_name = ? AND (file_path = ? OR file_path LIKE ?)")->execute([$proj, $res['rel'], $prefixLike]);
+                $conex->prepare("INSERT INTO changelog (project_name, file_path, user_id, action_type, description, created_at) VALUES (?, ?, ?, 'DELETE_DIR', ?, NOW())")->execute([$proj, $res['rel'], $uid, "Deleted folder ({$filesCount} files, {$dirsCount} subdirs, {$backedUp} backed up)"]);
+                jsonOk(['message' => __('folder.deleted_ok', ['count' => $backedUp])]);
+
+            case 'get_api_tokens':
+                $st = $conex->prepare("SELECT id, name, token_prefix, last_used_at, created_at FROM api_tokens WHERE user_id = ? ORDER BY id DESC");
+                $st->execute([$uid]);
+                jsonOk(['tokens' => $st->fetchAll(PDO::FETCH_ASSOC)]);
+
+            case 'create_api_token':
+                $name = trim((string)($_POST['name'] ?? 'AI Agent')) ?: 'AI Agent';
+                $plain = 'dmx_' . bin2hex(random_bytes(20));
+                $hash = hash('sha256', $plain);
+                $prefix = substr($plain, 0, 12) . '...';
+                $conex->prepare("INSERT INTO api_tokens (user_id, name, token_hash, token_prefix, created_at) VALUES (?, ?, ?, ?, NOW())")->execute([$uid, mb_substr($name, 0, 110), $hash, $prefix]);
+                jsonOk(['token' => $plain, 'prefix' => $prefix, 'message' => __('msg.saved')]);
+
+            case 'delete_api_token':
+                $tid = (int)($_POST['id'] ?? 0);
+                $conex->prepare("DELETE FROM api_tokens WHERE id = ? AND user_id = ?")->execute([$tid, $uid]);
+                jsonOk(['message' => __('msg.deleted')]);
 
             case 'autoexplore_reset':
                 Security::requireAdmin();
@@ -707,6 +782,170 @@ PHP;
                 $conex->prepare("DELETE FROM project_tasks WHERE id = ?")->execute([$id]);
                 jsonOk(['message' => __('msg.deleted')]);
 
+            case 'execute_task_ai':
+                $taskId = (int)($_POST['id'] ?? 0);
+                $proj   = (string)($_POST['project'] ?? '');
+                if ($taskId <= 0) jsonFail('Invalid task id');
+                $stT = $conex->prepare("SELECT * FROM project_tasks WHERE id = ? LIMIT 1");
+                $stT->execute([$taskId]);
+                $task = $stT->fetch(PDO::FETCH_ASSOC);
+                if (!$task) jsonFail('Task not found', 404);
+                if ($proj === '') $proj = (string)$task['project_name'];
+                if ($proj !== (string)$task['project_name'] || !Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'edit');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ai');
+                Security::requireWritableProject($proj);
+
+                $finding = null;
+                if (!empty($task['finding_id'])) {
+                    $stF = $conex->prepare("SELECT file_path, line_number, code_snippet, description FROM audit_findings WHERE id = ? LIMIT 1");
+                    $stF->execute([(int)$task['finding_id']]);
+                    $finding = $stF->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+
+                $candidatePaths = [];
+                if ($finding && !empty($finding['file_path']) && $finding['file_path'] !== '/') {
+                    $candidatePaths[] = (string)$finding['file_path'];
+                }
+                $haystack = (string)$task['title'] . ' ' . (string)$task['description'];
+                if (preg_match_all('/\b([a-zA-Z0-9_\-\.\/]+\.(?:php|phtml|js|ts|css|html|htm|json|sql))\b/', $haystack, $pm)) {
+                    foreach ($pm[1] as $cp) $candidatePaths[] = $cp;
+                }
+                $allFilesList = array_map(fn($f) => $f['path'], Schema::listProjectFilesShallow($conex, $proj, $uid, 200));
+                foreach (['index.php', 'app.js', 'assets/js/app.js', 'src/ApiRouter.php'] as $df) {
+                    $candidatePaths[] = $df;
+                }
+                foreach ($allFilesList as $af) {
+                    $candidatePaths[] = $af;
+                }
+                $candidatePaths = array_values(array_unique($candidatePaths));
+
+                $filesBundle = [];
+                $totalChars = 0;
+                foreach ($candidatePaths as $relCand) {
+                    if (count($filesBundle) >= 8 || $totalChars >= 95000) break;
+                    $rf = Security::resolveSafeFile($proj, $relCand, true);
+                    if (!$rf || filesize($rf['full']) > 400000) continue;
+                    $extCand = strtolower(pathinfo($rf['rel'], PATHINFO_EXTENSION));
+                    if (!EnterpriseAutoExplorer::isTextExtension($extCand)) continue;
+                    $raw = (string)@file_get_contents($rf['full']);
+                    if ($raw === '') continue;
+                    $filesBundle[$rf['rel']] = mb_substr($raw, 0, 32000);
+                    $totalChars += mb_strlen($filesBundle[$rf['rel']]);
+                }
+                $sys = "Eres un Ingeniero Senior de Software. Idioma: {$L->code}. Tu trabajo es resolver la tarea propuesta generando reemplazos literales exactos en los archivos necesarios.\n"
+                     . "Responde UNICAMENTE con JSON valido con esta estructura exactissima:\n"
+                     . "{\"summary\":\"resumen corto de los cambios\",\"mark_done\":true,\"changes\":[{\"file\":\"ruta/relativa.ext\",\"edits\":[{\"search\":\"literal exacto unico del archivo\",\"replace\":\"texto nuevo\"}]}]}\n"
+                     . "REGLAS CRITICAS:\n"
+                     . "1) Cada 'search' debe ser un bloque literal EXACTO que aparezca UNA SOLA VEZ en ese archivo (incluye lineas vecinas suficientes para garantizar unicidad).\n"
+                     . "2) Puedes modificar uno o varios archivos y varias partes en cada archivo.\n"
+                     . "3) Si no se requiere modificar archivos, devuelve changes: [] y explica en summary.";
+
+                $userPrompt = "PROYECTO: {$proj}\nTAREA #{$taskId}: {$task['title']}\nDESCRIPCION: {$task['description']}\n";
+                if ($finding) {
+                    $userPrompt .= "HALLAZGO VINCULADO: {$finding['file_path']}:{$finding['line_number']} | {$finding['code_snippet']}\n";
+                }
+                $userPrompt .= "\nCONTENIDO DE ARCHIVOS RELEVANTES:\n";
+                foreach ($filesBundle as $rPath => $rCode) {
+                    $userPrompt .= "\n=== FILE: {$rPath} ===\n{$rCode}\n";
+                }
+                $userPrompt .= "\nLISTA DE ARCHIVOS DEL PROYECTO:\n" . implode("\n", array_slice($allFilesList, 0, 100));
+
+                session_write_close();
+                try {
+                    $aiRes = $aiManager->callChatCascade($uid, $sys, $userPrompt, [], 'auto', true);
+                } catch (Throwable $e) {
+                    jsonFail($e->getMessage());
+                }
+
+                if (!preg_match('/\{[\s\S]*\}/', $aiRes['answer'], $jm)) {
+                    jsonFail('La IA no devolvio un JSON valido.');
+                }
+                $parsed = json_decode($jm[0], true);
+                if (!is_array($parsed)) {
+                    jsonFail('JSON invalido en la respuesta de la IA.');
+                }
+
+                $rawChanges = is_array($parsed['changes'] ?? null) ? $parsed['changes'] : [];
+                $preparedWrites = [];
+                foreach ($rawChanges as $chg) {
+                    $relFile = trim((string)($chg['file'] ?? ''));
+                    $edits = is_array($chg['edits'] ?? null) ? $chg['edits'] : [];
+                    if ($relFile === '' || empty($edits)) continue;
+                    $resolved = Security::resolveSafeFile($proj, $relFile, true);
+                    if (!$resolved) {
+                        jsonFail("Archivo invalido o inaccesible sugerido por la IA: {$relFile}");
+                    }
+                    $origRaw = (string)@file_get_contents($resolved['full']);
+                    $hasCrlf = str_contains($origRaw, "\r\n");
+                    $working = str_replace(["\r\n", "\r"], "\n", $origRaw);
+                    $editsApplied = 0;
+                    foreach ($edits as $ed) {
+                        $search = str_replace(["\r\n", "\r"], "\n", (string)($ed['search'] ?? ''));
+                        $replace = str_replace(["\r\n", "\r"], "\n", (string)($ed['replace'] ?? ''));
+                        if ($search === '') jsonFail("Literal 'search' vacio para {$resolved['rel']}");
+                        $cnt = substr_count($working, $search);
+                        if ($cnt === 0) {
+                            jsonFail("Literal no encontrado en {$resolved['rel']}: " . mb_substr($search, 0, 120));
+                        }
+                        if ($cnt > 1) {
+                            jsonFail("El literal aparece {$cnt} veces en {$resolved['rel']} (debe aparecer solo una vez).");
+                        }
+                        $pos = strpos($working, $search);
+                        $working = substr($working, 0, $pos) . $replace . substr($working, $pos + strlen($search));
+                        $editsApplied++;
+                    }
+                    if ($editsApplied > 0 && $working !== str_replace(["\r\n", "\r"], "\n", $origRaw)) {
+                        $preparedWrites[] = [
+                            'rel' => $resolved['rel'],
+                            'full' => $resolved['full'],
+                            'content' => $hasCrlf ? str_replace("\n", "\r\n", $working) : $working,
+                            'edits_count' => $editsApplied,
+                        ];
+                    }
+                }
+
+                $appliedFiles = [];
+                if (!empty($preparedWrites)) {
+                    if (!is_dir(BACKUPS_DIR)) @mkdir(BACKUPS_DIR, 0755, true);
+                    $ts = date('Ymd_His');
+                    foreach ($preparedWrites as $pw) {
+                        $bakName = $proj . '_' . str_replace('/', '_', $pw['rel']) . '_TASK' . $taskId . '_' . $ts . '.bak';
+                        if (!@copy($pw['full'], BACKUPS_DIR . '/' . $bakName)) {
+                            jsonFail("No se pudo crear copia de seguridad para {$pw['rel']}");
+                        }
+                        if (@file_put_contents($pw['full'], $pw['content']) === false) {
+                            jsonFail("Error escribiendo {$pw['rel']}");
+                        }
+                        try {
+                            $ext = strtolower(pathinfo($pw['rel'], PATHINFO_EXTENSION));
+                            $conex->prepare("INSERT INTO project_files (project_name, path_hash, file_path, extension, size_bytes, line_count, file_hash, syntax_ok, issues_count, last_scanned_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, NOW()) ON DUPLICATE KEY UPDATE size_bytes=VALUES(size_bytes), line_count=VALUES(line_count), file_hash=VALUES(file_hash), last_scanned_at=NOW()")
+                                  ->execute([$proj, sha1($proj . '|' . $pw['rel']), $pw['rel'], $ext, (int)filesize($pw['full']), substr_count($pw['content'], "\n") + 1, sha1($pw['content'])]);
+                        } catch (Throwable $e) {}
+                        $conex->prepare("INSERT INTO changelog (project_name, file_path, user_id, action_type, description, backup_path, created_at) VALUES (?, ?, ?, 'TASK_AI_PATCH', ?, ?, NOW())")
+                              ->execute([$proj, $pw['rel'], $uid, "Task #{$taskId} ({$pw['edits_count']} patch): " . mb_substr((string)$task['title'], 0, 120), $bakName]);
+                        $appliedFiles[] = ['file' => $pw['rel'], 'edits' => $pw['edits_count'], 'backup' => $bakName];
+                    }
+                }
+
+                $markedDone = false;
+                if (!empty($appliedFiles) && !empty($parsed['mark_done'])) {
+                    $conex->prepare("UPDATE project_tasks SET status = 'done', updated_at = NOW() WHERE id = ?")->execute([$taskId]);
+                    if (!empty($task['finding_id'])) {
+                        $conex->prepare("UPDATE audit_findings SET status = 'fixed', updated_at = NOW() WHERE id = ?")->execute([(int)$task['finding_id']]);
+                    }
+                    $markedDone = true;
+                }
+
+                jsonOk([
+                    'summary' => (string)($parsed['summary'] ?? ''),
+                    'used_model' => $aiRes['used_model'],
+                    'applied_files' => $appliedFiles,
+                    'task_done' => $markedDone,
+                    'counts' => Schema::getProjectTabCounts($conex, $proj, $uid),
+                    'message' => __('msg.saved')
+                ]);
+
             case 'add_changelog_note':
                 $proj = (string)($_POST['project'] ?? '');
                 if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
@@ -969,6 +1208,7 @@ PHP;
                 $codeCtx = (string)($_POST['code_context'] ?? '');
                 $model = trim((string)($_POST['model'] ?? 'auto'));
                 $skillId = (int)($_POST['skill_id'] ?? 0);
+                $voiceMode = !empty($_POST['voice_mode']);
                 if ($prompt === '' || !Security::isValidProjectName($proj)) jsonFail('Invalid prompt or project');
                 Security::requireProjectAccess($conex, $proj, $uid, $role, 'ai');
                 $skillText = '';
@@ -998,11 +1238,12 @@ PHP;
                 $histStmt->execute([$uid, $proj]);
                 $prev = array_reverse($histStmt->fetchAll(PDO::FETCH_ASSOC));
 
+                $voiceHint = $voiceMode ? "\n6) MODO VOZ ACTIVO: Responde en texto natural, directo y breve (máximo 3-4 frases claras para leer en voz alta), poniendo el código únicamente en etiquetas <<<PATCH>>> o <<<FILE>>>." : "";
                 $sys = "Eres un Ingeniero Senior de Seguridad y Desarrollo de Software. Idioma: {$L->code}.
 REGLAS: 1) NO uses Markdown (ni **, ##, ```). 2) Prioriza detectar errores PHP/JS y vulnerabilidades (SQLi, XSS, CSRF, LFI, RCE).
 3) Archivo nuevo completo: <<<FILE:ruta>>>código<<</FILE>>>
 4) Parche exacto: <<<PATCH:ruta>>><<<SEARCH>>>original<<<REPLACE>>>nuevo<<</PATCH>>>
-5) Si necesitas inspeccionar el código completo de cualquier archivo de la lista para estudiarlo, pídelo con: <<<REQUEST_FILE:ruta/archivo.ext>>>" . $skillText;
+5) Herramientas: <<<REQUEST_FILE:ruta/archivo.ext>>> para leer un archivo, <<<SEARCH_TEXT:texto>>> para buscar en el proyecto, <<<CREATE_TASK:titulo|high|descripcion>>> para proponer una tarea." . $voiceHint . $skillText;
                 $userMsg = $prompt . "\n\n{$fichaCtx}" . ($codeCtx !== '' ? "\n\n[ACTIVE FILE: {$activeFile}]\n" . mb_substr($codeCtx, 0, 160000) : '') . "\n\n[PROJECT FILES]\n{$filesCsv}";
                 session_write_close();
                 $t0 = microtime(true);
@@ -1014,6 +1255,21 @@ REGLAS: 1) NO uses Markdown (ni **, ##, ```). 2) Prioriza detectar errores PHP/J
                 if (preg_match_all('/<{2,3}REQUEST_FILE:\s*([a-zA-Z0-9_\-\.\/]+)\s*>{2,3}/', $ans, $rm)) {
                     $requested = array_values(array_unique(array_map('trim', $rm[1])));
                     $ans = (string)preg_replace('/<{2,3}REQUEST_FILE:\s*[a-zA-Z0-9_\-\.\/]+\s*>{2,3}/', '', $ans);
+                }
+                $searches = [];
+                if (preg_match_all('/<{2,3}SEARCH_TEXT:\s*([^<>]+?)\s*>{2,3}/', $ans, $sm)) {
+                    $searches = array_values(array_unique(array_map('trim', $sm[1])));
+                    $ans = (string)preg_replace('/<{2,3}SEARCH_TEXT:\s*[^<>]+?\s*>{2,3}/', '', $ans);
+                }
+                $proposedTasks = [];
+                if (preg_match_all('/<{2,3}CREATE_TASK:\s*([^<>]+?)\s*>{2,3}/', $ans, $tm)) {
+                    foreach ($tm[1] as $rawT) {
+                        $pts = array_map('trim', explode('|', $rawT, 3));
+                        if (!empty($pts[0])) {
+                            $proposedTasks[] = ['title' => mb_substr($pts[0], 0, 180), 'priority' => in_array($pts[1] ?? '', ['high','medium','low'], true) ? $pts[1] : 'medium', 'description' => (string)($pts[2] ?? '')];
+                        }
+                    }
+                    $ans = (string)preg_replace('/<{2,3}CREATE_TASK:\s*[^<>]+?\s*>{2,3}/', '', $ans);
                 }
                 $ghosts = [];
                 $fPat = '/<{2,3}FILE:\s*([a-zA-Z0-9_\-\.\/]+)\s*>{2,3}(.*?)(?:<{2,3}\/FILE>{2,3}|(?=<{2,3}(?:FILE|PATCH):)|$)/s';
@@ -1039,10 +1295,10 @@ REGLAS: 1) NO uses Markdown (ni **, ##, ```). 2) Prioriza detectar errores PHP/J
                     }
                     $ans = (string)preg_replace($pPat, '', $ans);
                 }
-                $ans = trim(str_replace(['```php','```javascript','```html','```css','```','**','##'], '', (string)preg_replace('/<{2,3}\/?(?:PATCH|FILE|SEARCH|REPLACE).*?>{2,3}/is', '', $ans)));
+                $ans = trim(str_replace(['```php','```javascript','```html','```css','```','**','##'], '', (string)preg_replace('/<{2,3}\/?(?:PATCH|FILE|SEARCH|REPLACE|SEARCH_TEXT|CREATE_TASK).*?>{2,3}/is', '', $ans)));
                 $conex->prepare("INSERT INTO chat_history (user_id, project_context, file_context, sender, message, created_at) VALUES (?, ?, ?, 'user', ?, NOW())")->execute([$uid, $proj, $activeFile, $prompt]);
                 $conex->prepare("INSERT INTO chat_history (user_id, project_context, file_context, sender, message, created_at) VALUES (?, ?, ?, 'assistant', ?, NOW())")->execute([$uid, $proj, $activeFile, $ans]);
-                jsonOk(['response' => $ans, 'used_model' => $res['used_model'], 'elapsed_sec' => $elapsedSec, 'ghosts' => $ghosts, 'patches' => $patches, 'requested_files' => $requested]);
+                jsonOk(['response' => $ans, 'used_model' => $res['used_model'], 'elapsed_sec' => $elapsedSec, 'ghosts' => $ghosts, 'patches' => $patches, 'requested_files' => $requested, 'searches' => $searches, 'proposed_tasks' => $proposedTasks]);
 
             case 'get_chat_history':
                 $proj = (string)($_GET['project'] ?? '');
@@ -1243,6 +1499,106 @@ REGLAS: 1) NO uses Markdown (ni **, ##, ```). 2) Prioriza detectar errores PHP/J
 
             default:
                 jsonFail('Unknown action');
+        }
+    }
+
+    private static function handleAiBridge(PDO $conex, array $user): never {
+        $uid  = (int)$user['id'];
+        $role = (string)$user['role'];
+        $rawBody = file_get_contents('php://input');
+        $jsonIn = $rawBody ? json_decode($rawBody, true) : null;
+        $in = is_array($jsonIn) ? array_merge($_GET, $_POST, $jsonIn) : array_merge($_GET, $_POST);
+        $op = (string)($in['op'] ?? 'capabilities');
+        $proj = (string)($in['project'] ?? '');
+
+        switch ($op) {
+            case 'capabilities':
+                jsonOk([
+                    'bridge' => 'DevonMux AI & Automation Bridge',
+                    'auth' => 'Header: Authorization: Bearer dmx_...',
+                    'operations' => [
+                        'capabilities' => ['method' => 'GET', 'desc' => 'List available operations and schemas'],
+                        'list_projects' => ['method' => 'GET', 'desc' => 'List accessible projects and RO/RW flags'],
+                        'list_files' => ['method' => 'GET', 'params' => ['project'], 'desc' => 'List files and directories'],
+                        'read_file' => ['method' => 'GET', 'params' => ['project', 'file'], 'desc' => 'Read file content safely'],
+                        'search_text' => ['method' => 'GET|POST', 'params' => ['project', 'query', 'case_sensitive?'], 'desc' => 'Grep inside project files'],
+                        'get_findings' => ['method' => 'GET', 'params' => ['project'], 'desc' => 'List audit findings'],
+                        'get_tasks' => ['method' => 'GET', 'params' => ['project'], 'desc' => 'List project tasks'],
+                        'run_audit' => ['method' => 'POST', 'params' => ['project'], 'desc' => 'Run static syntax & OWASP audit'],
+                        'save_task' => ['method' => 'POST', 'params' => ['project', 'title', 'description?', 'priority?'], 'desc' => 'Create task'],
+                        'propose_ghost' => ['method' => 'POST', 'params' => ['project', 'file', 'content'], 'desc' => 'Save non-destructive ghost draft in DB'],
+                        'apply_patch' => ['method' => 'POST', 'params' => ['project', 'file', 'search', 'replace', 'notes?'], 'desc' => 'Apply exact search/replace patch with .bak backup'],
+                    ],
+                ]);
+            case 'list_projects':
+                jsonOk(['projects' => array_values(Schema::scanProjectsFast($conex, $uid, $role))]);
+            case 'list_files':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ide');
+                jsonOk(['files' => Schema::listProjectFilesShallow($conex, $proj, $uid, 2000), 'dirs' => Schema::listProjectDirsShallow($proj, 500)]);
+            case 'read_file':
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ide');
+                $res = Security::resolveSafeFile($proj, (string)($in['file'] ?? ''), true);
+                if (!$res) jsonFail('File inaccessible');
+                if (filesize($res['full']) > 1_500_000) jsonFail('File too large');
+                jsonOk(['path' => $res['rel'], 'content' => (string)@file_get_contents($res['full'])]);
+            case 'search_text':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ide');
+                $q = trim((string)($in['query'] ?? ''));
+                if (mb_strlen($q) < 2) jsonFail('Query too short');
+                jsonOk(['matches' => EnterpriseAutoExplorer::searchInProjectFiles($proj, $q, !empty($in['case_sensitive']), 250)]);
+            case 'get_findings':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'read');
+                $s = $conex->prepare("SELECT id, severity, urgency, finding_type, file_path, line_number, title, description, status FROM audit_findings WHERE project_name = ? ORDER BY id DESC LIMIT 200");
+                $s->execute([$proj]);
+                jsonOk(['findings' => $s->fetchAll(PDO::FETCH_ASSOC)]);
+            case 'get_tasks':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'read');
+                $s = $conex->prepare("SELECT id, title, description, task_type, priority, status, due_date FROM project_tasks WHERE project_name = ? ORDER BY id DESC LIMIT 200");
+                $s->execute([$proj]);
+                jsonOk(['tasks' => $s->fetchAll(PDO::FETCH_ASSOC)]);
+            case 'run_audit':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'audit');
+                jsonOk(EnterpriseAutoExplorer::exploreAndAuditProject($conex, $proj, 'AI Bridge', true, true));
+            case 'save_task':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'edit');
+                $title = trim((string)($in['title'] ?? ''));
+                if ($title === '') jsonFail('Title required');
+                $prio = in_array($in['priority'] ?? '', ['high','medium','low'], true) ? $in['priority'] : 'medium';
+                $conex->prepare("INSERT INTO project_tasks (project_name, title, description, task_type, priority, status, created_at, updated_at) VALUES (?, ?, ?, 'improve', ?, 'pending', NOW(), NOW())")->execute([$proj, mb_substr($title, 0, 195), Security::maskSecrets((string)($in['description'] ?? '')), $prio]);
+                jsonOk(['message' => 'Task created']);
+            case 'propose_ghost':
+                if (!Security::isValidProjectName($proj)) jsonFail('Invalid project');
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'ide');
+                $file = (string)($in['file'] ?? ''); $content = (string)($in['content'] ?? '');
+                if (!Security::resolveSafeFile($proj, $file, false) || $content === '') jsonFail('Invalid ghost path or empty content');
+                $conex->prepare("INSERT INTO ghost_files (user_id, project_name, file_path, content, created_at) VALUES (?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE content = VALUES(content), created_at = NOW()")->execute([$uid, $proj, $file, $content]);
+                jsonOk(['ghost' => $file, 'message' => 'Ghost draft saved']);
+            case 'apply_patch':
+                Security::requireProjectAccess($conex, $proj, $uid, $role, 'edit');
+                Security::requireWritableProject($proj);
+                $res = Security::resolveSafeFile($proj, (string)($in['file'] ?? ''), true);
+                if (!$res) jsonFail('File not found');
+                $search = str_replace(["\r\n", "\r"], "\n", (string)($in['search'] ?? ''));
+                $replace = str_replace(["\r\n", "\r"], "\n", (string)($in['replace'] ?? ''));
+                if ($search === '') jsonFail('Search block required');
+                $raw = str_replace(["\r\n", "\r"], "\n", (string)@file_get_contents($res['full']));
+                $pos = strpos($raw, $search);
+                if ($pos === false) jsonFail('Search block not found in target file');
+                if (!is_dir(BACKUPS_DIR)) @mkdir(BACKUPS_DIR, 0755, true);
+                $bakName = $proj . '_' . str_replace('/', '_', $res['rel']) . '_BRIDGE_' . date('Ymd_His') . '.bak';
+                @copy($res['full'], BACKUPS_DIR . '/' . $bakName);
+                $updated = substr($raw, 0, $pos) . $replace . substr($raw, $pos + strlen($search));
+                if (@file_put_contents($res['full'], $updated) === false) jsonFail('Write error');
+                $conex->prepare("INSERT INTO changelog (project_name, file_path, user_id, action_type, description, backup_path, created_at) VALUES (?, ?, ?, 'AI_BRIDGE_PATCH', ?, ?, NOW())")->execute([$proj, $res['rel'], $uid, trim((string)($in['notes'] ?? 'Patch via AI Bridge')), $bakName]);
+                jsonOk(['file' => $res['rel'], 'backup' => $bakName, 'message' => 'Patch applied']);
+            default:
+                jsonFail('Unknown ai_bridge operation');
         }
     }
 }

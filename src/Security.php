@@ -85,6 +85,24 @@ final class Security {
         }
     }
 
+    public static function authenticateApiToken(PDO $db): ?array {
+        $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        if ($hdr === '' && function_exists('apache_request_headers')) {
+            $all = apache_request_headers();
+            $hdr = (string)($all['Authorization'] ?? $all['authorization'] ?? '');
+        }
+        if (!preg_match('/^Bearer\s+(dmx_[A-Za-z0-9]{20,})$/i', trim($hdr), $m)) {
+            return null;
+        }
+        $hash = hash('sha256', $m[1]);
+        $st = $db->prepare("SELECT t.id AS token_id, u.id, u.email, u.role FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.role IN ('admin','manager','developer','auditor') LIMIT 1");
+        $st->execute([$hash]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return null;
+        $db->prepare("UPDATE api_tokens SET last_used_at = NOW() WHERE id = ?")->execute([(int)$row['token_id']]);
+        return ['id' => (int)$row['id'], 'email' => (string)$row['email'], 'role' => (string)$row['role'], 'via_token' => true];
+    }
+
     public static function getProjectAccess(PDO $db, string $proj, int $userId, string $role): ?array {
         if ($role === 'admin') {
             return ['can_edit_code' => 1, 'can_run_audit' => 1, 'can_use_ide' => 1, 'can_use_ai' => 1, 'allowed_agent_ids' => '*'];

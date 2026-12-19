@@ -222,9 +222,16 @@ if (empty($_SESSION['user'])) {
     exit;
 }
 
-if (isset($_GET['setup_step']) && (int)$_GET['setup_step'] === 2 && (($_SESSION['user']['role'] ?? '') === 'admin')) {
-    Installer::renderSetupStep2($empresa, $logotipo, $aiManager, $L);
-    exit;
+if (isset($_GET['setup_step']) && (($_SESSION['user']['role'] ?? '') === 'admin')) {
+    $step = (int)$_GET['setup_step'];
+    if ($step === 2) {
+        Installer::renderSetupStep2($empresa, $logotipo, $aiManager, $L);
+        exit;
+    }
+    if ($step === 3) {
+        Installer::renderSetupStep3($empresa, $logotipo, $L);
+        exit;
+    }
 }
 
 $uid      = (int)$_SESSION['user']['id'];
@@ -267,6 +274,7 @@ foreach ($projects as $p) {
     $pendTasksTotal += (int)$p['tasks'];
 }
 $activeModelsTotal = count($chatModels) + count($imgModels);
-$needsInitialAutoExplore = ($isAdmin && $totalFilesReg === 0 && count($projects) > 0);
+$needsInitialAutoExplore = ($isAdmin && $totalFilesReg === 0 && count($projects) > 0 && empty($_GET['guided_tour']));
+$startGuidedTour = !empty($_GET['guided_tour']);
 
 require ADMIN_PATH . '/templates/workspace.php';
