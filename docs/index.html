@@ -1,34 +1,43 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DevOnMux — Control your code and program with AI and Muse</title>
-<link rel="stylesheet" href="assets/styles.css"><script src="assets/manual.js" defer></script></head>
-<body><header>
-<p class="lang"><button onclick="setLang('en')">🇬🇧 EN</button> <button onclick="setLang('es')">🇪🇸 ES</button></p>
-<img class="logo" src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/logo.webp" alt="DevOnMux logo">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-i18n="homeTitle">DevOnMux — Control your code and program with AI and Muse</title>
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/manual.js" defer></script>
+</head>
+<body>
+<header>
+<p class="lang"><button data-lang-btn="en" aria-pressed="true" onclick="setLang('en')">🇬🇧 EN</button> <button data-lang-btn="es" aria-pressed="false" onclick="setLang('es')">🇪🇸 ES</button></p>
+<img class="logo" src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/logo.webp" alt="DevOnMux logo" data-i18n-alt="altLogo">
 <h1>DevOnMux</h1>
 <p class="tagline" data-i18n="tagline">Control your code and program with AI and Muse from any screen</p>
-<p>DevOnMux controls the files on your hosting on the internet or on your computer locally — any operating system, it only needs PHP. It remembers and uses your agents, runs tasks and produces reports of all kinds, processing documents with local or external AI to improve them directly, with Muse from Meta or another agent.<br>DevOnMux controla los archivos de tu hosting en internet o los de tu ordenador en local: da igual el sistema operativo, solo necesita PHP. Recuerda y usa tus agentes, realiza tareas y saca informes de todo tipo, procesando documentos con IA local o externa para mejorarlos directamente, con Muse de Meta o con otro agente.</p>
-<p><a class="btn" href="manual.html">📖 Manual</a><a class="btn alt" href="https://github.com/ferastur3d/devonmux/blob/main/presentacion.html">🎬 Presentación</a><a class="btn alt" href="https://github.com/ferastur3d/devonmux">GitHub</a></p>
-<img class="hero" src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/hero-devonmux.webp" alt="DevOnMux dashboard">
+<p><span data-lang-block="en">DevOnMux controls the files on your hosting on the internet or on your computer locally — any operating system, any device with a browser. Edit code, run audits, manage agents and improve your projects with AI, without leaving the page.</span><span data-lang-block="es">DevOnMux controla los archivos de tu hosting en internet o de tu ordenador en local — cualquier sistema operativo, cualquier dispositivo con navegador. Edita código, ejecuta auditorías, gestiona agentes y mejora tus proyectos con IA, sin salir de la página.</span></p>
+<p><a class="btn" href="manual.html">📖 Manual</a><a class="btn alt" href="https://github.com/ferastur3d/devonmux">GitHub</a><a class="btn alt" href="presentacion.html">🎬 <span data-i18n="presentation">Presentation</span></a></p>
+<img class="hero" src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/hero-devonmux.webp" alt="DevOnMux dashboard" data-i18n-alt="altDashboard">
 </header>
 <main style="max-width:1100px;margin:0 auto">
 <div class="grid">
-<div class="card"><h3>🧭 Explorer / Auditor</h3><p>Discover and audit every application, on internet hosting or locally. / Descubre y audita cada aplicación, en hosting en internet o en local.</p></div>
-<div class="card"><h3>💻 IDE</h3><p>Edit, create and organise files from any screen, with backups. / Edita, crea y organiza archivos desde cualquier pantalla, con copias.</p></div>
-<div class="card"><h3>🤖 Agents & Copilot</h3><p>Agents DevOnMux remembers and reuses for tasks and reports, with local or external AI. / Agentes que DevOnMux recuerda y reutiliza para tareas e informes, con IA local o externa.</p></div>
-<div class="card"><h3>🔐 Security</h3><p>Admin-only, masked secrets, HTTPS. / Solo administrador, secretos enmascarados, HTTPS.</p></div>
+<div class="card"><h3><span data-lang-block="en">Explorer / Auditor</span><span data-lang-block="es">Explorador / Auditor</span></h3><p><span data-lang-block="en">Discover projects, score security and quality, detect risks and dead code.</span><span data-lang-block="es">Descubre proyectos, puntúa seguridad y calidad, detecta riesgos y código muerto.</span></p></div>
+<div class="card"><h3>IDE</h3><p><span data-lang-block="en">Edit files with syntax highlighting, search &amp; replace, uploads and live preview.</span><span data-lang-block="es">Edita archivos con resaltado de sintaxis, buscar y reemplazar, subidas y vista previa en vivo.</span></p></div>
+<div class="card"><h3><span data-lang-block="en">Agents &amp; Copilot</span><span data-lang-block="es">Agentes y copiloto</span></h3><p><span data-lang-block="en">AI agents that document, audit and improve each project; Muse for questions, searches and orders.</span><span data-lang-block="es">Agentes IA que documentan, auditan y mejoran cada proyecto; Muse para consultas, búsquedas y órdenes.</span></p></div>
+<div class="card"><h3><span data-lang-block="en">Security</span><span data-lang-block="es">Seguridad</span></h3><p><span data-lang-block="en">Admin-only, HTTPS, masked keys, backups before every write.</span><span data-lang-block="es">Solo administrador, HTTPS, claves enmascaradas, copias antes de cada escritura.</span></p></div>
 </div>
-<img src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/auditor-ide.webp" alt="Auditor and IDE">
-<section style="max-width:900px;margin:2rem auto;text-align:left">
-<h2>Why DevOnMux? / ¿Para qué sirve?</h2>
-<p>If you maintain dozens or hundreds of small web projects on one hosting account — or a local folder tree full of experiments — DevOnMux turns that pile into a governed workshop: discover every project, audit its risks, edit its files without FTP, run remembered agents that write READMEs and HTML status reports in series, and improve documents with local or external AI, with Muse from Meta operating the interface when you want it. On your internet hosting or locally on Windows, Linux or macOS: it only needs PHP.</p>
-<p>Si mantienes decenas o cientos de proyectos web pequeños en una cuenta de hosting —o un árbol de carpetas local lleno de experimentos—, DevOnMux convierte ese montón en un taller gobernado: descubre cada proyecto, audita sus riesgos, edita sus archivos sin FTP, ejecuta agentes recordados que escriben README e informes HTML de estado en serie y mejora documentos con IA local o externa, con Muse de Meta operando la interfaz cuando quieras. En tu hosting en internet o en local en Windows, Linux o macOS: solo necesita PHP.</p>
-<div class="grid">
-<div class="card"><h3>🔎 Audit everything</h3><p>Security risks and urgent tasks for every project, in one report. / Riesgos de seguridad y tareas urgentes de cada proyecto, en un informe.</p></div>
-<div class="card"><h3>📝 Agents that document</h3><p>README and status reports generated in series, never overwriting. / README e informes de estado en serie, sin sobrescribir nunca.</p></div>
-<div class="card"><h3>✨ Improve with AI</h3><p>Local or external AI improves real documents in place, with backup. / IA local o externa mejora documentos reales en su sitio, con copia previa.</p></div>
-<div class="card"><h3>🖥️ Any screen, any OS</h3><p>Hosting or local, desktop, tablet or phone. / Hosting o local, ordenador, tableta o móvil.</p></div>
-</div>
-<p><strong>Honest limits / Límites honestos:</strong> it needs PHP and HTTPS, the AI acts under your supervision, and you must never commit config/ or API keys. / Necesita PHP y HTTPS, la IA actúa bajo tu supervisión y nunca debes subir config/ ni claves API.</p>
+<img class="hero" src="https://raw.githubusercontent.com/ferastur3d/devonmux/main/assets/images/auditor-ide.webp" alt="Auditor and IDE" data-i18n-alt="altAuditorIde">
+<section>
+<h2><span data-lang-block="en">Why DevOnMux?</span><span data-lang-block="es">¿Para qué sirve?</span></h2>
+<p data-lang-block="en">If you maintain dozens of small web projects on one hosting account, DevOnMux gives you one panel to see them all, audit them, edit them and let AI agents document and improve them — from your phone, tablet or any computer.</p>
+<p data-lang-block="es">Si mantienes decenas de proyectos web pequeños en un hosting, DevOnMux te da un solo panel para verlos todos, auditarlos, editarlos y dejar que agentes IA los documenten y mejoren — desde tu móvil, tablet o cualquier ordenador.</p>
 </section>
+<div class="grid">
+<div class="card"><h3><span data-lang-block="en">Audit everything</span><span data-lang-block="es">Audítalo todo</span></h3><p><span data-lang-block="en">Scores, risks, broken links, exposed secrets and dead code across all your projects at once.</span><span data-lang-block="es">Puntuaciones, riesgos, enlaces rotos, secretos expuestos y código muerto en todos tus proyectos a la vez.</span></p></div>
+<div class="card"><h3><span data-lang-block="en">Agents that document</span><span data-lang-block="es">Agentes que documentan</span></h3><p><span data-lang-block="en">Each project gets its own documentation, changelog and improvement proposals, kept up to date by agents.</span><span data-lang-block="es">Cada proyecto tiene su documentación, registro de cambios y propuestas de mejora, mantenidos al día por agentes.</span></p></div>
+<div class="card"><h3><span data-lang-block="en">Improve with AI</span><span data-lang-block="es">Mejora con IA</span></h3><p><span data-lang-block="en">Ask the copilot, order patches, or let Muse search, compare and place orders for you.</span><span data-lang-block="es">Pregunta al copiloto, pide parches o deja que Muse busque, compare y haga pedidos por ti.</span></p></div>
+<div class="card"><h3><span data-lang-block="en">Any screen, any OS</span><span data-lang-block="es">Cualquier pantalla, cualquier sistema</span></h3><p><span data-lang-block="en">Windows, macOS, Linux, Android or iOS: if it has a browser, it can run DevOnMux.</span><span data-lang-block="es">Windows, macOS, Linux, Android o iOS: si tiene navegador, puede ejecutar DevOnMux.</span></p></div>
+</div>
+<p><span data-lang-block="en"><strong>Honest limits:</strong> it needs PHP 8.1+ hosting or a local server, it is single-admin by design, and AI features need your own provider keys.</span><span data-lang-block="es"><strong>Límites honestos:</strong> necesita hosting con PHP 8.1+ o un servidor local, es de un solo administrador por diseño y las funciones IA necesitan tus propias claves de proveedor.</span></p>
 </main>
-<footer>Realizado por Ferastur3D con Muse, el agente personal de Meta</footer></body></html>
+<footer data-i18n="footer">Made by Ferastur3D with Muse, Meta's personal agent</footer>
+</body>
+</html>
