@@ -242,7 +242,7 @@
                 <button type="button" class="lang-btn active" data-lang="es" onclick="setLang('es')">ES</button>
                 <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
             </div>
-            <a href="index.php" class="btn btn-primary btn-sm js-panel-link">
+            <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary btn-sm js-panel-link">
                 <i class="fa-solid fa-right-to-bracket"></i> <span data-i18n="nav.open_panel">Abrir Panel</span>
             </a>
             <button type="button" class="menu-toggle" onclick="document.getElementById('mob-nav').classList.toggle('open')" aria-label="Menú">
@@ -272,7 +272,7 @@
                 backups automáticos y cascada de IA local o en la nube.
             </p>
             <div class="hero-actions">
-                <a href="index.php" class="btn btn-primary js-panel-link"><i class="fa-solid fa-rocket"></i> <span data-i18n="hero.cta_primary">Entrar a DevonMux</span></a>
+                <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary js-panel-link"><i class="fa-solid fa-rocket"></i> <span data-i18n="hero.cta_primary">Entrar a DevonMux</span></a>
                 <a href="#ia" class="btn"><i class="fa-solid fa-microchip"></i> <span data-i18n="hero.cta_sec">Ver Cascada IA Local</span></a>
             </div>
             <div class="hero-tags">
@@ -559,7 +559,7 @@ LM Studio: <span class="ok">http://127.0.0.1:1234/v1</span>
             <p data-i18n="cta.sub">
                 Centraliza tus proyectos, detecta vulnerabilidades y errores antes de producción y edita con total tranquilidad desde cualquier navegador.
             </p>
-            <a href="index.php" class="btn btn-primary js-panel-link"><i class="fa-solid fa-play"></i> <span data-i18n="cta.btn">Abrir DevonMux ahora</span></a>
+            <a href="https://shareimages.free.nf/devonmux/index.php?lang=es" class="btn btn-primary js-panel-link"><i class="fa-solid fa-play"></i> <span data-i18n="cta.btn">Abrir DevonMux ahora</span></a>
         </div>
     </section>
 
@@ -805,7 +805,7 @@ function setLang(lang) {
         b.classList.toggle('active', b.getAttribute('data-lang') === lang);
     });
     document.querySelectorAll('.js-panel-link').forEach(a => {
-        a.setAttribute('href', 'index.php?lang=' + encodeURIComponent(lang));
+        a.setAttribute('href', 'https://shareimages.free.nf/devonmux/index.php?lang=' + encodeURIComponent(lang));
     });
 
     try { localStorage.setItem('devonmux_lang', lang); } catch (e) {}
